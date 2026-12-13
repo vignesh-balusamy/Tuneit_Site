@@ -112,14 +112,15 @@ async function fetchOnlineMetadata(query) {
 
 // --- AUTH ENDPOINTS ---
 app.post('/api/login', (req, res) => {
-    const { username, password } = req.body || {};
-    const user = usersDB[username];
+    const rawUser = req.body && typeof req.body.username === 'string' ? req.body.username.trim().toLowerCase() : '';
+    const password = req.body && typeof req.body.password === 'string' ? req.body.password.trim() : '';
+    const user = usersDB[rawUser];
     if (!user || !password) return res.status(401).json({ success: false, error: "Invalid credentials" });
     const isHashed = typeof user.password === 'string' && user.password.startsWith('$2');
     const isMatch = isHashed ? bcrypt.compareSync(password, user.password) : false;
     if (!isMatch) return res.status(401).json({ success: false, error: "Invalid credentials" });
-    const token = signSessionToken(username);
-    res.json({ success: true, user: { username, token, likedSongs: user.likedSongs || [] } });
+    const token = signSessionToken(rawUser);
+    res.json({ success: true, user: { username: rawUser, token, likedSongs: user.likedSongs || [] } });
 });
 
 app.post('/api/sync-likes', requireAuth, (req, res) => {
