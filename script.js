@@ -199,17 +199,29 @@ async function initDownloads() {
 
 async function fetchSongs() {
     const user = currentUser || JSON.parse(localStorage.getItem(STORAGE_USER));
-    if (!user) {
-        console.error("No user found for fetchSongs");
+    if (!user || !user.token) {
+        currentUser = null;
+        localStorage.removeItem(STORAGE_USER);
+        updateAvatar();
+        appContainer.style.display = 'none';
+        authModal.style.display = 'flex';
         return;
     }
 
     try {
         const response = await fetch('/api/songs', {
             headers: {
-                'x-auth-user': user.username
+                'Authorization': `Bearer ${user.token}`
             }
         });
+        if (response.status === 401) {
+            currentUser = null;
+            localStorage.removeItem(STORAGE_USER);
+            updateAvatar();
+            appContainer.style.display = 'none';
+            authModal.style.display = 'flex';
+            return;
+        }
         const data = await response.json();
         
         if(data.success) {
@@ -295,12 +307,15 @@ userProfileBtn.addEventListener('click', () => {
 });
 
 async function syncLikes() {
-    if(!currentUser) return;
+    if(!currentUser || !currentUser.token) return;
     try {
         await fetch('/api/sync-likes', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({username: currentUser.username, likedSongs: currentUser.likedSongs})
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${currentUser.token}`
+            },
+            body: JSON.stringify({ likedSongs: currentUser.likedSongs })
         });
     } catch (e) {}
 }

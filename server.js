@@ -6,9 +6,44 @@ const path = require('path');
 const fs = require('fs');
 const bcrypt = require('bcryptjs');
 const axios = require('axios');
+const crypto = require('crypto');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.createHash('sha256').update((process.env.CLOUDINARY_API_SECRET || 'tune4me-private') + ':session').digest('hex');
+const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+
+function signSessionToken(username) {
+    const payload = Buffer.from(JSON.stringify({ u: username, exp: Date.now() + TOKEN_TTL_MS })).toString('base64url');
+    const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+    return `${payload}.${sig}`;
+}
+
+function verifySessionToken(token) {
+    if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+    const [payload, sig] = token.split('.');
+    const expected = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+    try {
+        if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+        const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+        if (!data.u || !data.exp || Date.now() > data.exp) return null;
+        if (!usersDB[data.u]) return null;
+        return data.u;
+    } catch (e) {
+        return null;
+    }
+}
+
+function requireAuth(req, res, next) {
+    const auth = req.headers['authorization'] || '';
+    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+    const username = verifySessionToken(token);
+    if (!username) {
+        return res.status(401).json({ success: false, error: 'Unauthorized. Please sign in.' });
+    }
+    req.authUser = username;
+    next();
+}
 
 // Middleware
 app.use(cors());
@@ -77,27 +112,30 @@ async function fetchOnlineMetadata(query) {
 
 // --- AUTH ENDPOINTS ---
 app.post('/api/login', (req, res) => {
-    const { username, password } = req.body;
+    const { username, password } = req.body || {};
     const user = usersDB[username];
-    if(!user) return res.status(401).json({success: false, error: "Invalid credentials"});
-    let isMatch = (password === user.password) || (bcrypt.compareSync(password, user.password));
-    if(!isMatch) return res.status(401).json({success: false, error: "Invalid credentials"});
-    res.json({ success: true, user: { username, likedSongs: user.likedSongs || [] } });
+    if (!user || !password) return res.status(401).json({ success: false, error: "Invalid credentials" });
+    const isHashed = typeof user.password === 'string' && user.password.startsWith('$2');
+    const isMatch = isHashed ? bcrypt.compareSync(password, user.password) : false;
+    if (!isMatch) return res.status(401).json({ success: false, error: "Invalid credentials" });
+    const token = signSessionToken(username);
+    res.json({ success: true, user: { username, token, likedSongs: user.likedSongs || [] } });
 });
 
-app.post('/api/sync-likes', (req, res) => {
-    const { username, likedSongs } = req.body;
-    if(usersDB[username]) {
+app.post('/api/sync-likes', requireAuth, (req, res) => {
+    const { likedSongs } = req.body || {};
+    const username = req.authUser;
+    if (usersDB[username] && Array.isArray(likedSongs)) {
         usersDB[username].likedSongs = likedSongs;
         saveUsers();
         res.json({ success: true });
-    } else res.status(401).json({ success: false });
+    } else {
+        res.status(400).json({ success: false });
+    }
 });
 
 // --- MUSIC ENDPOINTS ---
-app.get('/api/songs', async (req, res) => {
-  const authHeader = req.headers['x-auth-user'];
-  if (!authHeader) return res.status(401).json({ success: false });
+app.get('/api/songs', requireAuth, async (req, res) => {
 
   try {
     let allResources = [];
