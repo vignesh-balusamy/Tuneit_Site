@@ -39,6 +39,7 @@ const navHome = document.getElementById('nav-home');
 const navSearch = document.getElementById('nav-search');
 const navLibrary = document.getElementById('nav-library');
 const navFavorites = document.getElementById('nav-favorites');
+const navRetro = document.getElementById('nav-retro');
 const navChill = document.getElementById('nav-chill');
 const navWorkout = document.getElementById('nav-workout');
 const navFocus = document.getElementById('nav-focus');
@@ -117,6 +118,12 @@ let repeatMode = 0;
 let isMuted = false;
 let previousVolume = 1.0;
 let isQueueOpen = false;
+
+// Library Segregation State
+let libraryTab = 'vibes'; // 'vibes' | 'artists'
+let selectedVibeFilter = 'All';
+let selectedArtistCategory = 'actors'; // 'actors' | 'singers' | 'composers'
+let selectedArtistName = 'All';
 
 // Auth Variables
 let currentUser = null; 
@@ -460,6 +467,7 @@ navHome.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav();
 navSearch.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navSearch.classList.add('active'); updateNavUI('nav-search'); searchContainer.style.display = 'flex'; searchInput.value = ''; searchInput.focus(); renderSearchView(''); });
 navLibrary.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navLibrary.classList.add('active'); updateNavUI('nav-library'); renderLibraryView(); });
 navFavorites.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navFavorites.classList.add('active'); renderFavoritesView(); });
+if (navRetro) navRetro.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navRetro.classList.add('active'); renderSmartMoodView('Retro Classics'); });
 navChill.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navChill.classList.add('active'); renderSmartMoodView('Chill'); });
 navWorkout.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navWorkout.classList.add('active'); renderSmartMoodView('Workout'); });
 navFocus.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navFocus.classList.add('active'); renderSmartMoodView('Focus'); });
@@ -493,6 +501,77 @@ function updateClearButtonVisibility(query) {
     clearBtn.style.display = query.length > 0 ? 'flex' : 'none';
 }
 
+// --- Segregation Helpers ---
+const VIBE_CONFIG = [
+    { key: 'Retro Classics', label: 'Retro Classics', icon: 'disc-3', gradient: 'linear-gradient(135deg, #d97706, #92400e)', desc: 'MGR, Sivaji & Gemini golden era' },
+    { key: 'Chill', label: 'Chill Vibes', icon: 'cloud', gradient: 'linear-gradient(135deg, #0ea5e9, #0369a1)', desc: 'Soothing melodies & romance' },
+    { key: 'Driving', label: 'Driving', icon: 'car', gradient: 'linear-gradient(135deg, #10b981, #047857)', desc: 'Breezy road trip rhythms' },
+    { key: 'Workout', label: 'Workout Mix', icon: 'zap', gradient: 'linear-gradient(135deg, #f97316, #c2410c)', desc: 'High energy & mass beats' },
+    { key: 'Focus', label: 'Focus', icon: 'brain', gradient: 'linear-gradient(135deg, #8b5cf6, #5b21b6)', desc: 'Classical, soulful & calm' }
+];
+
+function songMatchesVibe(song, vibe) {
+    if (vibe === 'All') return true;
+    if (Array.isArray(song.vibes) && song.vibes.includes(vibe)) return true;
+    return song.mood === vibe;
+}
+
+function normalizeSingerName(raw) {
+    const cleaned = raw.replace(/\s+/g, ' ').trim();
+    const low = cleaned.toLowerCase();
+    if (/t\.?\s*m\.?\s*soundar/i.test(low)) return 'T. M. Soundararajan';
+    if (/p\.?\s*sus?heela/i.test(low)) return 'P. Susheela';
+    if (/s\.?\s*janaki/i.test(low)) return 'S. Janaki';
+    if (/p\.?\s*b\.?\s*sreenivas/i.test(low)) return 'P. B. Sreenivas';
+    if (/a\.?\s*m\.?\s*rajah/i.test(low)) return 'A. M. Rajah';
+    if (/s\.?\s*p\.?\s*b|balasubrahmanyam/i.test(low)) return 'S. P. Balasubrahmanyam';
+    if (/unnikrishnan/i.test(low)) return 'P. Unnikrishnan';
+    if (/chith?ra/i.test(low) && !/sivaraman/i.test(low)) return 'K. S. Chithra';
+    if (/swetha|shweta/i.test(low) && /mohan/i.test(low)) return 'Shweta Mohan';
+    if (/l\.?\s*r\.?\s*eswari/i.test(low)) return 'L. R. Eswari';
+    return cleaned;
+}
+
+function getArtistBuckets(category) {
+    const buckets = {};
+    const add = (name, song) => {
+        if (!name || name === 'Unknown Artist' || name === 'Unknown Composer') return;
+        if (!buckets[name]) buckets[name] = [];
+        if (!buckets[name].some(s => s.id === song.id)) buckets[name].push(song);
+    };
+
+    allSongs.forEach(song => {
+        if (category === 'actors') {
+            if (song.actors) {
+                song.actors.split(',').map(a => a.trim()).filter(Boolean).forEach(a => add(a, song));
+            }
+        } else if (category === 'composers') {
+            if (song.musicDirector && song.musicDirector !== 'Unknown Composer') {
+                add(song.musicDirector, song);
+            }
+        } else {
+            // singers
+            (song.artist || '')
+                .split(/,|&|\band\b|\bfeat\.?\b/i)
+                .map(s => normalizeSingerName(s))
+                .filter(s => s.length > 1)
+                .forEach(s => add(s, song));
+        }
+    });
+    return buckets;
+}
+
+function openLibraryWithFilter({ tab, vibe, artistCategory, artistName }) {
+    if (tab) libraryTab = tab;
+    if (vibe !== undefined) selectedVibeFilter = vibe;
+    if (artistCategory !== undefined) selectedArtistCategory = artistCategory;
+    if (artistName !== undefined) selectedArtistName = artistName;
+    clearActiveNav();
+    navLibrary.classList.add('active');
+    updateNavUI('nav-library');
+    renderLibraryView();
+}
+
 // --- Render Functions ---
 function renderHomeView() {
     dynamicContent.innerHTML = '';
@@ -513,43 +592,218 @@ function renderHomeView() {
         playSong(allSongs[0].id);
     });
 
-    const recentlyAdded = [...allSongs].reverse().slice(0, 6);
-    // Passing false to createSection to hide section-level play all
+    // Quick Browse by Vibes Strip
+    const vibesWrap = document.createElement('section');
+    vibesWrap.className = 'section compact-section';
+    vibesWrap.innerHTML = `
+        <div class="section-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+            <h2 class="section-title" style="margin-bottom:0;">Browse by Vibes</h2>
+            <button class="text-link-btn" id="home-all-vibes-btn">Explore in Library →</button>
+        </div>
+        <div class="vibe-cards-grid" id="home-vibe-cards"></div>
+    `;
+    const vibeGrid = vibesWrap.querySelector('#home-vibe-cards');
+    VIBE_CONFIG.forEach(v => {
+        const count = allSongs.filter(s => songMatchesVibe(s, v.key)).length;
+        if (count === 0) return;
+        const card = document.createElement('button');
+        card.className = 'vibe-quick-card';
+        card.style.background = v.gradient;
+        card.innerHTML = `
+            <div class="vibe-quick-top">
+                <i data-lucide="${v.icon}"></i>
+                <span class="vibe-count-badge">${count} songs</span>
+            </div>
+            <div class="vibe-quick-title">${v.label}</div>
+            <div class="vibe-quick-desc">${v.desc}</div>
+        `;
+        card.addEventListener('click', () => openLibraryWithFilter({ tab: 'vibes', vibe: v.key }));
+        vibeGrid.appendChild(card);
+    });
+    vibesWrap.querySelector('#home-all-vibes-btn').addEventListener('click', () => {
+        openLibraryWithFilter({ tab: 'vibes', vibe: 'All' });
+    });
+    dynamicContent.appendChild(vibesWrap);
+
+    // Quick Browse by Featured Artists / Legends
+    const actorBuckets = getArtistBuckets('actors');
+    const featuredOrder = ['Sivaji Ganesan', 'MGR', 'Gemini Ganesan', 'Vijay', 'Surya', 'Dhanush', 'Rajinikanth', 'Ajith', 'Vikram', 'Karthi'];
+    const featuredActors = featuredOrder.filter(name => actorBuckets[name] && actorBuckets[name].length > 0);
+    if (featuredActors.length > 0) {
+        const artistWrap = document.createElement('section');
+        artistWrap.className = 'section compact-section';
+        artistWrap.innerHTML = `
+            <div class="section-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                <h2 class="section-title" style="margin-bottom:0;">Legends &amp; Artists</h2>
+                <button class="text-link-btn" id="home-all-artists-btn">All Artists →</button>
+            </div>
+            <div class="filter-chips-row" id="home-artist-chips"></div>
+        `;
+        const chipsRow = artistWrap.querySelector('#home-artist-chips');
+        featuredActors.forEach(name => {
+            const chip = document.createElement('button');
+            chip.className = 'filter-chip legend-chip';
+            chip.innerHTML = `<span>${name}</span><span class="chip-count">${actorBuckets[name].length}</span>`;
+            chip.addEventListener('click', () => openLibraryWithFilter({ tab: 'artists', artistCategory: 'actors', artistName: name }));
+            chipsRow.appendChild(chip);
+        });
+        artistWrap.querySelector('#home-all-artists-btn').addEventListener('click', () => {
+            openLibraryWithFilter({ tab: 'artists', artistCategory: 'actors', artistName: 'All' });
+        });
+        dynamicContent.appendChild(artistWrap);
+    }
+
+    const retroSongs = allSongs.filter(s => songMatchesVibe(s, 'Retro Classics'));
+    if (retroSongs.length > 0) {
+        dynamicContent.appendChild(createSection('Retro Classics', retroSongs.slice(0, 12), retroSongs, true));
+    }
+
+    const recentlyAdded = [...allSongs].slice(0, 6);
     dynamicContent.appendChild(createSection('Recently Added', recentlyAdded, allSongs, false)); 
     dynamicContent.appendChild(createSection('All Tracks', allSongs, allSongs, false));
-    lucide.createIcons({root: mainHeader});
+    lucide.createIcons({root: dynamicContent});
 }
 
 function renderLibraryView() {
     dynamicContent.innerHTML = '';
     if(allSongs.length === 0) return;
 
-    // On mobile/tablet, show Favorites and Mood Mixes at the top of Library
-    if (window.innerWidth <= 1280) {
+    // Header + Segmented Switcher (By Vibes / By Artist)
+    const header = document.createElement('div');
+    header.className = 'view-header library-header-wrap';
+    header.innerHTML = `
+        <div>
+            <h1>Your Library</h1>
+            <p class="library-subtitle">${allSongs.length} unique tracks segregated by vibes &amp; artist</p>
+        </div>
+        <div class="library-tabs">
+            <button class="library-tab-btn ${libraryTab === 'vibes' ? 'active' : ''}" id="tab-by-vibes">
+                <i data-lucide="sparkles"></i> By Vibes
+            </button>
+            <button class="library-tab-btn ${libraryTab === 'artists' ? 'active' : ''}" id="tab-by-artists">
+                <i data-lucide="users"></i> By Artist
+            </button>
+        </div>
+    `;
+    dynamicContent.appendChild(header);
+
+    header.querySelector('#tab-by-vibes').addEventListener('click', () => {
+        libraryTab = 'vibes';
+        renderLibraryView();
+    });
+    header.querySelector('#tab-by-artists').addEventListener('click', () => {
+        libraryTab = 'artists';
+        renderLibraryView();
+    });
+
+    if (libraryTab === 'vibes') {
         const likes = getLikedSongs();
         const favSongs = allSongs.filter(s => likes.includes(s.id));
-        if(favSongs.length > 0) {
+
+        // Vibe Filter Chips
+        const chipsBar = document.createElement('div');
+        chipsBar.className = 'filter-chips-row';
+        const vibeOptions = [{ key: 'All', label: 'All Vibes', count: allSongs.length }]
+            .concat(VIBE_CONFIG.map(v => ({
+                key: v.key,
+                label: v.label,
+                count: allSongs.filter(s => songMatchesVibe(s, v.key)).length
+            })).filter(v => v.count > 0));
+
+        vibeOptions.forEach(opt => {
+            const btn = document.createElement('button');
+            btn.className = `filter-chip ${selectedVibeFilter === opt.key ? 'active' : ''}`;
+            btn.innerHTML = `<span>${opt.label}</span><span class="chip-count">${opt.count}</span>`;
+            btn.addEventListener('click', () => {
+                selectedVibeFilter = opt.key;
+                renderLibraryView();
+            });
+            chipsBar.appendChild(btn);
+        });
+        dynamicContent.appendChild(chipsBar);
+
+        if (selectedVibeFilter === 'All' && favSongs.length > 0) {
             dynamicContent.appendChild(createSection('Your Favorites', favSongs, favSongs));
         }
 
-        const moods = ['Driving', 'Workout', 'Chill', 'Focus'];
-        moods.forEach(mood => {
-            const moodSongs = allSongs.filter(s => s.mood === mood);
-            if(moodSongs.length > 0) {
-                dynamicContent.appendChild(createSection(`${mood} Mix`, moodSongs, moodSongs));
+        const vibesToRender = selectedVibeFilter === 'All'
+            ? VIBE_CONFIG
+            : VIBE_CONFIG.filter(v => v.key === selectedVibeFilter);
+
+        vibesToRender.forEach(v => {
+            const moodSongs = allSongs.filter(s => songMatchesVibe(s, v.key));
+            if (moodSongs.length > 0) {
+                dynamicContent.appendChild(createSection(`${v.label} (${moodSongs.length})`, moodSongs, moodSongs));
             }
+        });
+    } else {
+        // By Artist: Sub-category switcher (Actors & Legends | Singers | Music Directors)
+        const subBar = document.createElement('div');
+        subBar.className = 'artist-subtabs';
+        const categories = [
+            { key: 'actors', label: 'Actors & Legends', icon: 'star' },
+            { key: 'singers', label: 'Singers', icon: 'mic-2' },
+            { key: 'composers', label: 'Music Directors', icon: 'music' }
+        ];
+        categories.forEach(cat => {
+            const btn = document.createElement('button');
+            btn.className = `artist-subtab-btn ${selectedArtistCategory === cat.key ? 'active' : ''}`;
+            btn.innerHTML = `<i data-lucide="${cat.icon}"></i> ${cat.label}`;
+            btn.addEventListener('click', () => {
+                selectedArtistCategory = cat.key;
+                selectedArtistName = 'All';
+                renderLibraryView();
+            });
+            subBar.appendChild(btn);
+        });
+        dynamicContent.appendChild(subBar);
+
+        const buckets = getArtistBuckets(selectedArtistCategory);
+        const sortedNames = Object.keys(buckets).sort((a, b) => {
+            if (selectedArtistCategory === 'actors') {
+                const priority = ['Sivaji Ganesan', 'MGR', 'Gemini Ganesan'];
+                const pa = priority.indexOf(a);
+                const pb = priority.indexOf(b);
+                if (pa !== -1 || pb !== -1) {
+                    if (pa === -1) return 1;
+                    if (pb === -1) return -1;
+                    return pa - pb;
+                }
+            }
+            return buckets[b].length - buckets[a].length || a.localeCompare(b);
+        });
+
+        // Artist Filter Chips
+        const chipsBar = document.createElement('div');
+        chipsBar.className = 'filter-chips-row';
+        const allBtn = document.createElement('button');
+        allBtn.className = `filter-chip ${selectedArtistName === 'All' ? 'active' : ''}`;
+        allBtn.innerHTML = `<span>All (${sortedNames.length})</span>`;
+        allBtn.addEventListener('click', () => {
+            selectedArtistName = 'All';
+            renderLibraryView();
+        });
+        chipsBar.appendChild(allBtn);
+
+        sortedNames.slice(0, 30).forEach(name => {
+            const btn = document.createElement('button');
+            btn.className = `filter-chip ${selectedArtistName === name ? 'active' : ''}`;
+            btn.innerHTML = `<span>${name}</span><span class="chip-count">${buckets[name].length}</span>`;
+            btn.addEventListener('click', () => {
+                selectedArtistName = name;
+                renderLibraryView();
+            });
+            chipsBar.appendChild(btn);
+        });
+        dynamicContent.appendChild(chipsBar);
+
+        const namesToRender = selectedArtistName === 'All' ? sortedNames : sortedNames.filter(n => n === selectedArtistName);
+        namesToRender.forEach(name => {
+            dynamicContent.appendChild(createSection(`${name} (${buckets[name].length})`, buckets[name], buckets[name]));
         });
     }
 
-    const byArtist = {};
-    allSongs.forEach(song => {
-        if(!byArtist[song.artist]) byArtist[song.artist] = [];
-        byArtist[song.artist].push(song);
-    });
-
-    Object.keys(byArtist).sort().forEach(artist => {
-        dynamicContent.appendChild(createSection(artist, byArtist[artist], byArtist[artist]));
-    });
+    lucide.createIcons({ root: dynamicContent });
 }
 
 function renderFavoritesView() {
@@ -565,12 +819,13 @@ function renderFavoritesView() {
 
 function renderSmartMoodView(mood) {
     dynamicContent.innerHTML = '';
-    const filtered = allSongs.filter(s => s.mood === mood);
+    const filtered = allSongs.filter(s => songMatchesVibe(s, mood));
+    const label = mood === 'Retro Classics' ? 'Retro Classics' : `${mood} Mix`;
     if(filtered.length === 0) {
         const randomSongs = [...allSongs].sort(() => 0.5 - Math.random()).slice(0, 6);
-        dynamicContent.appendChild(createSection(`${mood} Mix`, randomSongs, randomSongs));
+        dynamicContent.appendChild(createSection(label, randomSongs, randomSongs));
     } else {
-        dynamicContent.appendChild(createSection(`${mood} Mix`, filtered, filtered));
+        dynamicContent.appendChild(createSection(`${label} (${filtered.length})`, filtered, filtered));
     }
 }
 
@@ -689,9 +944,13 @@ function createSection(title, songsToRender, contextPlaylist, showPlayAll = true
         
         const durationFormatted = song.duration ? formatTime(song.duration) : '';
 
+        const subtitleText = song.movie && song.movie !== 'Unknown Movie'
+            ? `${song.movie} • ${song.artist}`
+            : song.artist;
+
         card.innerHTML = `
             <div class="card-img-wrapper">
-                <img src="${song.thumbnail}" alt="Album Art" onerror="this.onerror=null; this.src='https://cdn-icons-png.flaticon.com/512/26/26437.png'; this.nextElementSibling.style.display='flex';">
+                <img src="${song.thumbnail}" alt="${song.movie || song.title} Poster" loading="lazy" onerror="this.onerror=null; this.src='https://cdn-icons-png.flaticon.com/512/26/26437.png'; this.nextElementSibling.style.display='flex';">
                 <div class="card-artist-overlay" style="display:none;">${song.artist}</div>
                 <div class="card-duration-tag">${durationFormatted}</div>
                 <button class="card-download-btn ${dlClass}" data-id="${song.id}">
@@ -705,7 +964,7 @@ function createSection(title, songsToRender, contextPlaylist, showPlayAll = true
                 </button>
             </div>
             <h3 class="card-title">${song.title}</h3>
-            <p class="card-subtitle">${song.artist}</p>
+            <p class="card-subtitle" title="${subtitleText}">${subtitleText}</p>
         `;
 
         const cardLikeBtn = card.querySelector('.card-like-btn');
@@ -738,6 +997,7 @@ function reRenderCurrentView() {
     else if(navSearch.classList.contains('active')) renderSearchView(searchInput.value);
     else if(navLibrary.classList.contains('active')) renderLibraryView();
     else if(navFavorites.classList.contains('active')) renderFavoritesView();
+    else if(navRetro && navRetro.classList.contains('active')) renderSmartMoodView('Retro Classics');
     else if(navChill.classList.contains('active')) renderSmartMoodView('Chill');
     else if(navWorkout.classList.contains('active')) renderSmartMoodView('Workout');
     else if(navFocus.classList.contains('active')) renderSmartMoodView('Focus');
@@ -1254,12 +1514,14 @@ function drawerNavigate(renderFn, activeNavId) {
 }
 
 const mdFavorites = document.getElementById('md-nav-favorites');
+const mdRetro = document.getElementById('md-nav-retro');
 const mdChill = document.getElementById('md-nav-chill');
 const mdWorkout = document.getElementById('md-nav-workout');
 const mdFocus = document.getElementById('md-nav-focus');
 const mdDriving = document.getElementById('md-nav-driving');
 
 if (mdFavorites) mdFavorites.addEventListener('click', (e) => { e.preventDefault(); drawerNavigate(renderFavoritesView, 'nav-favorites'); });
+if (mdRetro)     mdRetro.addEventListener('click',     (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Retro Classics'), 'nav-retro'); });
 if (mdChill)     mdChill.addEventListener('click',     (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Chill'), 'nav-chill'); });
 if (mdWorkout)   mdWorkout.addEventListener('click',   (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Workout'), 'nav-workout'); });
 if (mdFocus)     mdFocus.addEventListener('click',     (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Focus'), 'nav-focus'); });

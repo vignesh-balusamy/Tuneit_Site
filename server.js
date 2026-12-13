@@ -108,18 +108,31 @@ app.get('/api/songs', async (req, res) => {
       nextCursor = response.next_cursor;
     } while (nextCursor);
 
-    const songs = await Promise.all(allResources
+    const cleanMetaText = (str) => {
+      if (!str) return '';
+      return str
+        .replace(/\s*[-|]\s*(MassTamilan|PenduJatt|Isaimini|Starmusiq)\.[a-z]+/gi, '')
+        .replace(/\s*-\.[a-z]{2,4}$/gi, '')
+        .replace(/\s*(MassTamilan|PenduJatt|Friendstamilmp3)(\.[a-z]+)?/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    };
+
+    const rawSongs = await Promise.all(allResources
       .filter(file => !file.public_id.startsWith('samples/'))
       .map(async file => {
-        const cleanName = file.public_id.split('/').pop().replace(/\.[^/.]+$/, "").replace(/[_-]/g, ' ').replace(/\s*MassTamilan.*/gi, '').trim();
+        const cleanName = file.public_id.split('/').pop().replace(/\.[^/.]+$/, "").replace(/[_-]/g, ' ').replace(/\s*(MassTamilan|PenduJatt).*/gi, '').replace(/\s+[a-z0-9]{6}$/i, '').trim();
         
-        // Priority 1: Cloudinary Context (Now populated with 100% accurate ID3 tags via smart-sync)
-        let title = file.context?.custom?.title || cleanName;
-        let movie = file.context?.custom?.movie || 'Unknown Movie';
-        let artist = file.context?.custom?.artist || 'Unknown Artist';
-        let genre = file.context?.custom?.genre || 'Tamil Film';
+        // Priority 1: Cloudinary Context (Populated via smart-sync / movie poster sync)
+        let title = cleanMetaText(file.context?.custom?.title) || cleanName;
+        let movie = cleanMetaText(file.context?.custom?.movie) || 'Unknown Movie';
+        let artist = cleanMetaText(file.context?.custom?.artist) || 'Unknown Artist';
+        let genre = cleanMetaText(file.context?.custom?.genre) || 'Tamil Film';
+        if (/^\.[a-z]{2,4}/i.test(genre)) genre = 'Tamil Film';
         let thumbnail = file.context?.custom?.thumbnail || 'assets/album_art.png';
-        let musicDirector = 'Unknown Composer';
+        let musicDirector = cleanMetaText(file.context?.custom?.musicDirector) || 'Unknown Composer';
+        let contextActor = cleanMetaText(file.context?.custom?.actor) || '';
+        let contextMood = cleanMetaText(file.context?.custom?.mood) || '';
 
         // Priority 2: Online Lookup (Only if context is missing)
         if (movie === 'Unknown Movie' || artist === 'Unknown Artist') {
@@ -134,9 +147,10 @@ app.get('/api/songs', async (req, res) => {
         }
 
         // Apply Dynamic Actor/Composer Mappings
-        let actorList = [];
+        let actorList = contextActor ? contextActor.split(',').map(a => a.trim()).filter(Boolean) : [];
         const mLower = movie.toLowerCase();
         const tLower = title.toLowerCase();
+        const aLower = artist.toLowerCase();
 
         for (const [actorName, movies] of Object.entries(metadataMappings.actors)) {
             if (movies.some(m => {
@@ -147,23 +161,67 @@ app.get('/api/songs', async (req, res) => {
             }
         }
 
-        for (const [composerName, movies] of Object.entries(metadataMappings.composers)) {
-            if (movies.some(m => mLower.includes(m.toLowerCase()))) {
-                musicDirector = composerName;
-                break;
+        if (musicDirector === 'Unknown Composer') {
+            for (const [composerName, movies] of Object.entries(metadataMappings.composers)) {
+                if (movies.some(m => mLower.includes(m.toLowerCase()))) {
+                    musicDirector = composerName;
+                    break;
+                }
             }
         }
 
-        // Smart Mood Heuristics
-        let mood = 'Chill';
+        // Smart Vibes & Mood Classification
+        let mood = contextMood || '';
         const gLower = genre.toLowerCase();
-        if (gLower.includes('dance') || gLower.includes('electronic') || gLower.includes('hip-hop') || tLower.includes('theme') || tLower.includes('verithanam') || tLower.includes('mass')) mood = 'Workout';
-        else if (gLower.includes('soundtrack') || gLower.includes('classical') || gLower.includes('focus')) mood = 'Focus';
-        else if (gLower.includes('pop') || gLower.includes('tamil') || gLower.includes('film') || tLower.includes('dailamo') || tLower.includes('pulla') || tLower.includes('adada')) mood = 'Driving';
-        else if (gLower.includes('soul') || tLower.includes('melody') || tLower.includes('love')) mood = 'Chill';
+        const isRetro = gLower.includes('retro') || gLower.includes('classic') ||
+            actorList.some(a => ['MGR', 'Sivaji Ganesan', 'Gemini Ganesan'].includes(a)) ||
+            ['m. s. viswanathan', 'viswanathan-ramamoorthy', 'k. v. mahadevan', 'a. m. rajah', 'g. ramanathan'].includes(musicDirector.toLowerCase());
 
-        return { id: file.public_id, title, artist, movie, musicDirector, actors: actorList.join(', '), url: file.secure_url, thumbnail, mood, genre };
+        if (!mood) {
+            if (gLower.includes('dance') || gLower.includes('electronic') || gLower.includes('hip-hop') ||
+                /(verithanam|mass|theme|kacheri|kummi|arjunar|villu|meenakumari|aaluma|doluma|achacho|monica|vaathi|petta|hukum|naa ready|beast|dandanakka|appadi|podu|ottagathai|aattama|raakkamma|varadhappa|pattathu)/i.test(tLower)) {
+                mood = 'Workout';
+            } else if (gLower.includes('classical') || gLower.includes('focus') || gLower.includes('devotional') ||
+                /(paattum|nalanthana|marainthirunthu|olimayamana|koduthathellam|irandu manam|deivam|saravana|rhythm|nadhiye|kaattrae|thendralai|roja|new life)/i.test(tLower)) {
+                mood = 'Focus';
+            } else if (/(dailamo|pulla|adada|mazhai|yethi|hasili|ale ale|singari|suthi|chudithar|excuse me|akhila|akila|atho antha|love birds|oho endhan|kumari pennin|pachai kili|lilly|andru vanthathum|mella nada|valayapatti|palaanadhu|aathadi|kaadhal vandhaal)/i.test(tLower)) {
+                mood = 'Driving';
+            } else {
+                mood = 'Chill';
+            }
+        }
+
+        const vibes = [mood];
+        if (isRetro && !vibes.includes('Retro Classics')) {
+            vibes.unshift('Retro Classics');
+        }
+
+        return {
+            id: file.public_id,
+            title,
+            artist,
+            movie,
+            musicDirector,
+            actors: actorList.join(', '),
+            url: file.secure_url,
+            thumbnail,
+            mood,
+            vibes,
+            genre,
+            isRetro
+        };
       }));
+
+    // Deduplicate safety net by normalized title + movie (preferring entries with custom thumbnails)
+    const seen = new Map();
+    for (const song of rawSongs) {
+        const key = `${song.title.toLowerCase().replace(/[^a-z0-9]/g, '')}__${song.movie.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+        const existing = seen.get(key);
+        if (!existing || (existing.thumbnail === 'assets/album_art.png' && song.thumbnail !== 'assets/album_art.png')) {
+            seen.set(key, song);
+        }
+    }
+    const songs = Array.from(seen.values());
 
     res.json({ success: true, songs });
   } catch (error) {
