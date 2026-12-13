@@ -48,7 +48,13 @@ function requireAuth(req, res, next) {
 // Middleware
 app.use(cors());
 app.use(express.json());
-app.use(express.static(path.join(__dirname, '')));
+app.use(express.static(path.join(__dirname, ''), {
+  setHeaders: (res, filePath) => {
+    if (/\.(html|js|css)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    }
+  }
+}));
 
 // Configure Cloudinary
 cloudinary.config({

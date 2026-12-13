@@ -1,12 +1,12 @@
-const CACHE_NAME = 'tuneit-v7-cache';
+const CACHE_NAME = 'tuneit-v8-cache';
 const AUDIO_BUFFER_CACHE = 'tuneit-drive-buffer';
 const OFFLINE_CACHE = 'tuneit-offline-songs';
 
 const ASSETS = [
   '/',
   '/index.html',
-  '/style.css',
-  '/script.js',
+  '/style.css?v=8',
+  '/script.js?v=8',
   '/assets/logo.png',
   '/assets/album_art.png',
   '/manifest.json'
@@ -73,7 +73,6 @@ self.addEventListener('fetch', event => {
       matchAnyCache(event.request).then(cached => {
         if (cached) return cached;
         return fetch(event.request).then(response => {
-          // Cache valid full responses (both CORS and opaque) for images/posters
           if (response && (response.status === 200 || response.type === 'opaque')) {
             const isImage = url.pathname.includes('/image/upload/') || /\.(jpg|jpeg|png|webp)$/i.test(url.pathname);
             if (isImage) {
@@ -88,18 +87,15 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // 3. App Shell (HTML, CSS, JS): Stale-While-Revalidate
+  // 3. App Shell (HTML, CSS, JS): Network First with Cache Fallback so Android WebView always gets fresh code
   event.respondWith(
-    caches.match(event.request).then(cached => {
-      const fetchPromise = fetch(event.request)
-        .then(networkRes => {
-          if (networkRes && networkRes.ok) {
-            caches.open(CACHE_NAME).then(cache => cache.put(event.request, networkRes.clone()));
-          }
-          return networkRes;
-        })
-        .catch(() => cached);
-      return cached || fetchPromise;
-    })
+    fetch(event.request)
+      .then(networkRes => {
+        if (networkRes && networkRes.ok) {
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, networkRes.clone()));
+        }
+        return networkRes;
+      })
+      .catch(() => caches.match(event.request))
   );
 });
