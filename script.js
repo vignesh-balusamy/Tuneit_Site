@@ -45,6 +45,7 @@ const navAfternoonDrive = document.getElementById('nav-afternoon-drive');
 const navNightDrive = document.getElementById('nav-night-drive');
 const navSoloDrive = document.getElementById('nav-solo-drive');
 const navChill = document.getElementById('nav-chill');
+const navMassKuthu = document.getElementById('nav-mass-kuthu');
 const navWorkout = document.getElementById('nav-workout');
 const navFocus = document.getElementById('nav-focus');
 const btnLogout = document.getElementById('btn-logout');
@@ -518,6 +519,7 @@ if (navAfternoonDrive) navAfternoonDrive.addEventListener('click', (e) => { e.pr
 if (navNightDrive) navNightDrive.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navNightDrive.classList.add('active'); renderSmartMoodView('Night Drive'); });
 if (navSoloDrive) navSoloDrive.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navSoloDrive.classList.add('active'); renderSmartMoodView('Solo Drive'); });
 navChill.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navChill.classList.add('active'); renderSmartMoodView('Chill'); });
+if (navMassKuthu) navMassKuthu.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navMassKuthu.classList.add('active'); renderSmartMoodView('Mass & Kuthu'); });
 navWorkout.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navWorkout.classList.add('active'); renderSmartMoodView('Workout'); });
 navFocus.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navFocus.classList.add('active'); renderSmartMoodView('Focus'); });
 
@@ -557,6 +559,7 @@ const VIBE_CONFIG = [
     { key: 'Solo Drive', label: 'Solo Drive', icon: 'headphones', gradient: 'linear-gradient(135deg, #7c3aed, #4c1d95)', desc: 'Soulful, philosophical & deep lyrics' },
     { key: 'Retro Classics', label: 'Retro Classics', icon: 'disc-3', gradient: 'linear-gradient(135deg, #d97706, #92400e)', desc: 'MGR, Sivaji & Gemini golden era' },
     { key: 'Chill', label: 'Chill Vibes', icon: 'cloud', gradient: 'linear-gradient(135deg, #0ea5e9, #0369a1)', desc: 'Soothing melodies & romance' },
+    { key: 'Mass & Kuthu', label: 'Mass & Kuthu', icon: 'flame', gradient: 'linear-gradient(135deg, #ef4444, #991b1b)', desc: 'High-voltage dance & kuthu hits' },
     { key: 'Workout', label: 'Workout Mix', icon: 'zap', gradient: 'linear-gradient(135deg, #f97316, #c2410c)', desc: 'High energy & mass beats' },
     { key: 'Focus', label: 'Focus', icon: 'brain', gradient: 'linear-gradient(135deg, #8b5cf6, #5b21b6)', desc: 'Classical, soulful & calm' }
 ];
@@ -1157,6 +1160,7 @@ function reRenderCurrentView() {
     else if(navNightDrive && navNightDrive.classList.contains('active')) renderSmartMoodView('Night Drive');
     else if(navSoloDrive && navSoloDrive.classList.contains('active')) renderSmartMoodView('Solo Drive');
     else if(navChill.classList.contains('active')) renderSmartMoodView('Chill');
+    else if(navMassKuthu && navMassKuthu.classList.contains('active')) renderSmartMoodView('Mass & Kuthu');
     else if(navWorkout.classList.contains('active')) renderSmartMoodView('Workout');
     else if(navFocus.classList.contains('active')) renderSmartMoodView('Focus');
     
@@ -1873,6 +1877,7 @@ const mdAfternoonDrive = document.getElementById('md-nav-afternoon-drive');
 const mdNightDrive = document.getElementById('md-nav-night-drive');
 const mdSoloDrive = document.getElementById('md-nav-solo-drive');
 const mdChill = document.getElementById('md-nav-chill');
+const mdMassKuthu = document.getElementById('md-nav-mass-kuthu');
 const mdWorkout = document.getElementById('md-nav-workout');
 const mdFocus = document.getElementById('md-nav-focus');
 
@@ -1883,6 +1888,7 @@ if (mdAfternoonDrive) mdAfternoonDrive.addEventListener('click', (e) => { e.prev
 if (mdNightDrive)     mdNightDrive.addEventListener('click',     (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Night Drive'), 'nav-night-drive'); });
 if (mdSoloDrive)      mdSoloDrive.addEventListener('click',      (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Solo Drive'), 'nav-solo-drive'); });
 if (mdChill)          mdChill.addEventListener('click',          (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Chill'), 'nav-chill'); });
+if (mdMassKuthu)      mdMassKuthu.addEventListener('click',      (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Mass & Kuthu'), 'nav-mass-kuthu'); });
 if (mdWorkout)        mdWorkout.addEventListener('click',        (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Workout'), 'nav-workout'); });
 if (mdFocus)          mdFocus.addEventListener('click',          (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Focus'), 'nav-focus'); });
 

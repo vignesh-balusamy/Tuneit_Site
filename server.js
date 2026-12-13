@@ -156,13 +156,15 @@ app.get('/api/songs', requireAuth, async (req, res) => {
         .trim();
     };
 
-    // Load excluded song IDs (low-bitrate + non-melody/mass/kuthu) from excluded_songs.json
+    // Load excluded song IDs and Mass & Kuthu category IDs from excluded_songs.json
     let EXCLUDED_IDS = new Set();
+    let MASS_KUTHU_IDS = new Set();
     try {
       const exPath = path.join(__dirname, 'excluded_songs.json');
       if (fs.existsSync(exPath)) {
         const exData = JSON.parse(fs.readFileSync(exPath, 'utf8'));
         [...(exData.low_bitrate || []), ...(exData.non_melody_mass_kuthu || [])].forEach(id => EXCLUDED_IDS.add(id));
+        (exData.mass_kuthu_category || []).forEach(id => MASS_KUTHU_IDS.add(id));
       }
     } catch (e) {}
 
@@ -219,7 +221,8 @@ app.get('/api/songs', requireAuth, async (req, res) => {
         }
 
         // Smart Vibes, Drive Modes & Retro Sub-Genre Classification
-        let mood = contextMood || '';
+        const isMassKuthu = MASS_KUTHU_IDS.has(file.public_id);
+        let mood = isMassKuthu ? 'Mass & Kuthu' : (contextMood || '');
         const gLower = genre.toLowerCase();
         const isRetro = gLower.includes('retro') || gLower.includes('classic') ||
             actorList.some(a => ['MGR', 'Sivaji Ganesan', 'Gemini Ganesan'].includes(a)) ||
@@ -255,36 +258,42 @@ app.get('/api/songs', requireAuth, async (req, res) => {
             }
         }
 
-        // Drive Time-of-Day & Mood Vibes (Morning Drive, Afternoon Drive, Night Drive, Solo Drive)
+        // Drive Time-of-Day & Mood Vibes
         const vibes = [mood];
-        if (isRetro && !vibes.includes('Retro Classics')) {
-            vibes.unshift('Retro Classics');
-        }
-
         const addVibe = (v) => { if (!vibes.includes(v)) vibes.push(v); };
 
-        // Morning Drive: fresh, classical, uplifting, breezy, devotional, sunrise melodies
-        if (retroGenre === 'Classical & Devotional' ||
-            /(paattum|olimayamana|atho antha|saravana|kaalangalil|inbam pongum|pachai kili|andru vanthathum|poongkaatru|itho enthan|kaattrae|nadhiye|thendralai|enna solla|adada|mazhai|thuli thuli|roja|poovukkul|chudithar|vaaranam|munbe|pachai nirame|new life|venmathi)/i.test(tLower)) {
-            addVibe('Morning Drive');
-        }
-
-        // Afternoon Drive: peppy, energetic, feel-good, mass & upbeat beats
-        if (mood === 'Workout' || mood === 'Driving' || retroGenre === 'Peppy & Feel-Good' || retroGenre === 'Retro Dance' ||
-            /(dailamo|pulla|yethi|hasili|ale ale|singari|suthi|excuse me|akhila|akila|valayapatti|palaanadhu|aathadi|verithanam|kacheri|kummi|arjunar|meenakumari|aaluma|achacho|aattama)/i.test(tLower)) {
+        if (isMassKuthu) {
+            // Keep Mass & Kuthu cleanly segregated from Chill/Night/Solo melodies
+            addVibe('Workout');
             addVibe('Afternoon Drive');
-        }
+        } else {
+            if (isRetro && !vibes.includes('Retro Classics')) {
+                vibes.unshift('Retro Classics');
+            }
 
-        // Night Drive: romantic, moonlight, smooth, atmospheric melodies
-        if (retroGenre === 'Old Melodies' || mood === 'Chill' ||
-            /(nilavu|vennila|rajavin paarvai|naan paarthathile|paattu paadava|paartha gnabagam|mayakkamenna|poojaikku|andha nilavathan|chittu kuruvi|unnai ondru|neeyum naanuma|oruvar meethu|intha punnagai|neethan enakku|poonthenil|nee paartha|kannazhaga|anbe en anbe|en kadhal|poongatre|naani koni|kaal mulaitha|nenjangootil|aval varuvala|thottu thottu|onnavitta|kurukku|ennake|pavazha|kadhal)/i.test(tLower)) {
-            addVibe('Night Drive');
-        }
+            // Morning Drive: fresh, classical, uplifting, breezy, devotional, sunrise melodies
+            if (retroGenre === 'Classical & Devotional' ||
+                /(paattum|olimayamana|atho antha|saravana|kaalangalil|inbam pongum|pachai kili|andru vanthathum|poongkaatru|itho enthan|kaattrae|nadhiye|thendralai|enna solla|adada|mazhai|thuli thuli|roja|poovukkul|chudithar|vaaranam|munbe|pachai nirame|new life|venmathi)/i.test(tLower)) {
+                addVibe('Morning Drive');
+            }
 
-        // Solo Drive: philosophical, soulful, introspective, emotional, deep melodies
-        if (retroGenre === 'Philosophical & Sad' || mood === 'Focus' ||
-            /(koduthathellam|irandu manam|yaarukkaga|olimayamana|marainthirunthu|nalanthana|vetti veru|rasave unnai|rasave unna|rasathi|arumbagi|paattu paadava|poongkaatru|kaadhal yen|kadhalukku|nee paartha|en kadhal|thendralai|roja|anbe en anbe|enna solla|unnai ondru|paartha gnabagam)/i.test(tLower)) {
-            addVibe('Solo Drive');
+            // Afternoon Drive: peppy, energetic, feel-good beats
+            if (mood === 'Workout' || mood === 'Driving' || retroGenre === 'Peppy & Feel-Good' || retroGenre === 'Retro Dance' ||
+                /(dailamo|pulla|yethi|hasili|ale ale|singari|suthi|akhila|akila|palaanadhu|aathadi|aattama)/i.test(tLower)) {
+                addVibe('Afternoon Drive');
+            }
+
+            // Night Drive: romantic, moonlight, smooth, atmospheric melodies
+            if (retroGenre === 'Old Melodies' || mood === 'Chill' ||
+                /(nilavu|vennila|rajavin paarvai|naan paarthathile|paattu paadava|paartha gnabagam|mayakkamenna|poojaikku|andha nilavathan|chittu kuruvi|unnai ondru|neeyum naanuma|oruvar meethu|intha punnagai|neethan enakku|poonthenil|nee paartha|kannazhaga|anbe en anbe|en kadhal|poongatre|naani koni|kaal mulaitha|nenjangootil|aval varuvala|onnavitta|kurukku|ennake|pavazha|kadhal)/i.test(tLower)) {
+                addVibe('Night Drive');
+            }
+
+            // Solo Drive: philosophical, soulful, introspective, emotional, deep melodies
+            if (retroGenre === 'Philosophical & Sad' || mood === 'Focus' ||
+                /(koduthathellam|irandu manam|yaarukkaga|olimayamana|marainthirunthu|nalanthana|vetti veru|rasave unnai|rasave unna|rasathi|arumbagi|paattu paadava|poongkaatru|kaadhal yen|kadhalukku|nee paartha|en kadhal|thendralai|roja|anbe en anbe|enna solla|unnai ondru|paartha gnabagam)/i.test(tLower)) {
+                addVibe('Solo Drive');
+            }
         }
 
         return {
@@ -300,7 +309,8 @@ app.get('/api/songs', requireAuth, async (req, res) => {
             vibes,
             retroGenre,
             genre,
-            isRetro
+            isRetro,
+            isMassKuthu
         };
       }));
 
