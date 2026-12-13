@@ -40,10 +40,13 @@ const navSearch = document.getElementById('nav-search');
 const navLibrary = document.getElementById('nav-library');
 const navFavorites = document.getElementById('nav-favorites');
 const navRetro = document.getElementById('nav-retro');
+const navMorningDrive = document.getElementById('nav-morning-drive');
+const navAfternoonDrive = document.getElementById('nav-afternoon-drive');
+const navNightDrive = document.getElementById('nav-night-drive');
+const navSoloDrive = document.getElementById('nav-solo-drive');
 const navChill = document.getElementById('nav-chill');
 const navWorkout = document.getElementById('nav-workout');
 const navFocus = document.getElementById('nav-focus');
-const navDriving = document.getElementById('nav-driving');
 const btnLogout = document.getElementById('btn-logout');
 
 // Mobile Nav DOM
@@ -122,6 +125,8 @@ let isQueueOpen = false;
 // Library Segregation State
 let libraryTab = 'vibes'; // 'vibes' | 'artists'
 let selectedVibeFilter = 'All';
+let selectedEraFilter = 'all'; // 'all' | 'retro' | 'modern'
+let selectedRetroGenre = 'All';
 let selectedArtistCategory = 'actors'; // 'actors' | 'singers' | 'composers'
 let selectedArtistName = 'All';
 
@@ -467,11 +472,14 @@ navHome.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav();
 navSearch.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navSearch.classList.add('active'); updateNavUI('nav-search'); searchContainer.style.display = 'flex'; searchInput.value = ''; searchInput.focus(); renderSearchView(''); });
 navLibrary.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navLibrary.classList.add('active'); updateNavUI('nav-library'); renderLibraryView(); });
 navFavorites.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navFavorites.classList.add('active'); renderFavoritesView(); });
-if (navRetro) navRetro.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navRetro.classList.add('active'); renderSmartMoodView('Retro Classics'); });
+if (navRetro) navRetro.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navRetro.classList.add('active'); selectedRetroGenre = 'All'; renderSmartMoodView('Retro Classics'); });
+if (navMorningDrive) navMorningDrive.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navMorningDrive.classList.add('active'); renderSmartMoodView('Morning Drive'); });
+if (navAfternoonDrive) navAfternoonDrive.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navAfternoonDrive.classList.add('active'); renderSmartMoodView('Afternoon Drive'); });
+if (navNightDrive) navNightDrive.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navNightDrive.classList.add('active'); renderSmartMoodView('Night Drive'); });
+if (navSoloDrive) navSoloDrive.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navSoloDrive.classList.add('active'); renderSmartMoodView('Solo Drive'); });
 navChill.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navChill.classList.add('active'); renderSmartMoodView('Chill'); });
 navWorkout.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navWorkout.classList.add('active'); renderSmartMoodView('Workout'); });
 navFocus.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navFocus.classList.add('active'); renderSmartMoodView('Focus'); });
-navDriving.addEventListener('click', (e) => { e.preventDefault(); clearActiveNav(); navDriving.classList.add('active'); renderSmartMoodView('Driving'); });
 
 searchInput.addEventListener('input', (e) => { 
     updateClearButtonVisibility(e.target.value);
@@ -503,17 +511,34 @@ function updateClearButtonVisibility(query) {
 
 // --- Segregation Helpers ---
 const VIBE_CONFIG = [
+    { key: 'Morning Drive', label: 'Morning Drive', icon: 'sunrise', gradient: 'linear-gradient(135deg, #f59e0b, #ea580c)', desc: 'Fresh, breezy & uplifting starts' },
+    { key: 'Afternoon Drive', label: 'Afternoon Drive', icon: 'sun', gradient: 'linear-gradient(135deg, #10b981, #047857)', desc: 'Peppy, energetic & feel-good beats' },
+    { key: 'Night Drive', label: 'Night Drive', icon: 'moon', gradient: 'linear-gradient(135deg, #4f46e5, #1e1b4b)', desc: 'Smooth moonlight & romantic cruise' },
+    { key: 'Solo Drive', label: 'Solo Drive', icon: 'headphones', gradient: 'linear-gradient(135deg, #7c3aed, #4c1d95)', desc: 'Soulful, philosophical & deep lyrics' },
     { key: 'Retro Classics', label: 'Retro Classics', icon: 'disc-3', gradient: 'linear-gradient(135deg, #d97706, #92400e)', desc: 'MGR, Sivaji & Gemini golden era' },
     { key: 'Chill', label: 'Chill Vibes', icon: 'cloud', gradient: 'linear-gradient(135deg, #0ea5e9, #0369a1)', desc: 'Soothing melodies & romance' },
-    { key: 'Driving', label: 'Driving', icon: 'car', gradient: 'linear-gradient(135deg, #10b981, #047857)', desc: 'Breezy road trip rhythms' },
     { key: 'Workout', label: 'Workout Mix', icon: 'zap', gradient: 'linear-gradient(135deg, #f97316, #c2410c)', desc: 'High energy & mass beats' },
     { key: 'Focus', label: 'Focus', icon: 'brain', gradient: 'linear-gradient(135deg, #8b5cf6, #5b21b6)', desc: 'Classical, soulful & calm' }
+];
+
+const RETRO_GENRES = [
+    'Old Melodies',
+    'Peppy & Feel-Good',
+    'Philosophical & Sad',
+    'Classical & Devotional',
+    'Retro Dance'
 ];
 
 function songMatchesVibe(song, vibe) {
     if (vibe === 'All') return true;
     if (Array.isArray(song.vibes) && song.vibes.includes(vibe)) return true;
     return song.mood === vibe;
+}
+
+function songMatchesEra(song, era) {
+    if (era === 'retro') return !!song.isRetro;
+    if (era === 'modern') return !song.isRetro;
+    return true;
 }
 
 function normalizeSingerName(raw) {
@@ -698,16 +723,37 @@ function renderLibraryView() {
 
     if (libraryTab === 'vibes') {
         const likes = getLikedSongs();
-        const favSongs = allSongs.filter(s => likes.includes(s.id));
+        const eraPool = allSongs.filter(s => songMatchesEra(s, selectedEraFilter));
+        const favSongs = eraPool.filter(s => likes.includes(s.id));
+
+        // Era Toggle (All Eras | Old Classics | Modern)
+        const eraBar = document.createElement('div');
+        eraBar.className = 'artist-subtabs';
+        const eras = [
+            { key: 'all', label: `All Eras (${allSongs.length})`, icon: 'layers' },
+            { key: 'retro', label: `Old Classics (${allSongs.filter(s => s.isRetro).length})`, icon: 'disc-3' },
+            { key: 'modern', label: `Modern (${allSongs.filter(s => !s.isRetro).length})`, icon: 'radio' }
+        ];
+        eras.forEach(era => {
+            const btn = document.createElement('button');
+            btn.className = `artist-subtab-btn ${selectedEraFilter === era.key ? 'active' : ''}`;
+            btn.innerHTML = `<i data-lucide="${era.icon}"></i> ${era.label}`;
+            btn.addEventListener('click', () => {
+                selectedEraFilter = era.key;
+                renderLibraryView();
+            });
+            eraBar.appendChild(btn);
+        });
+        dynamicContent.appendChild(eraBar);
 
         // Vibe Filter Chips
         const chipsBar = document.createElement('div');
         chipsBar.className = 'filter-chips-row';
-        const vibeOptions = [{ key: 'All', label: 'All Vibes', count: allSongs.length }]
+        const vibeOptions = [{ key: 'All', label: 'All Vibes', count: eraPool.length }]
             .concat(VIBE_CONFIG.map(v => ({
                 key: v.key,
                 label: v.label,
-                count: allSongs.filter(s => songMatchesVibe(s, v.key)).length
+                count: eraPool.filter(s => songMatchesVibe(s, v.key)).length
             })).filter(v => v.count > 0));
 
         vibeOptions.forEach(opt => {
@@ -731,7 +777,7 @@ function renderLibraryView() {
             : VIBE_CONFIG.filter(v => v.key === selectedVibeFilter);
 
         vibesToRender.forEach(v => {
-            const moodSongs = allSongs.filter(s => songMatchesVibe(s, v.key));
+            const moodSongs = eraPool.filter(s => songMatchesVibe(s, v.key));
             if (moodSongs.length > 0) {
                 dynamicContent.appendChild(createSection(`${v.label} (${moodSongs.length})`, moodSongs, moodSongs));
             }
@@ -819,14 +865,82 @@ function renderFavoritesView() {
 
 function renderSmartMoodView(mood) {
     dynamicContent.innerHTML = '';
-    const filtered = allSongs.filter(s => songMatchesVibe(s, mood));
-    const label = mood === 'Retro Classics' ? 'Retro Classics' : `${mood} Mix`;
-    if(filtered.length === 0) {
-        const randomSongs = [...allSongs].sort(() => 0.5 - Math.random()).slice(0, 6);
-        dynamicContent.appendChild(createSection(label, randomSongs, randomSongs));
+    const baseFiltered = allSongs.filter(s => songMatchesVibe(s, mood));
+    const vibeMeta = VIBE_CONFIG.find(v => v.key === mood);
+    const label = vibeMeta ? vibeMeta.label : `${mood} Mix`;
+
+    const header = document.createElement('div');
+    header.className = 'view-header library-header-wrap';
+    header.innerHTML = `
+        <div>
+            <h1>${label}</h1>
+            <p class="library-subtitle">${vibeMeta ? vibeMeta.desc : ''} • ${baseFiltered.length} songs</p>
+        </div>
+    `;
+    dynamicContent.appendChild(header);
+
+    if (mood === 'Retro Classics') {
+        // Sub-genre filter chips for old classic songs
+        const chipsBar = document.createElement('div');
+        chipsBar.className = 'filter-chips-row';
+        const genreOptions = [{ key: 'All', count: baseFiltered.length }]
+            .concat(RETRO_GENRES.map(g => ({
+                key: g,
+                count: baseFiltered.filter(s => s.retroGenre === g).length
+            })).filter(g => g.count > 0));
+
+        genreOptions.forEach(opt => {
+            const btn = document.createElement('button');
+            btn.className = `filter-chip ${selectedRetroGenre === opt.key ? 'active' : ''}`;
+            btn.innerHTML = `<span>${opt.key === 'All' ? 'All Classics' : opt.key}</span><span class="chip-count">${opt.count}</span>`;
+            btn.addEventListener('click', () => {
+                selectedRetroGenre = opt.key;
+                renderSmartMoodView('Retro Classics');
+            });
+            chipsBar.appendChild(btn);
+        });
+        dynamicContent.appendChild(chipsBar);
+
+        const shown = selectedRetroGenre === 'All'
+            ? baseFiltered
+            : baseFiltered.filter(s => s.retroGenre === selectedRetroGenre);
+        const sectionTitle = selectedRetroGenre === 'All'
+            ? `All Retro Classics (${shown.length})`
+            : `${selectedRetroGenre} (${shown.length})`;
+        dynamicContent.appendChild(createSection(sectionTitle, shown, shown));
     } else {
-        dynamicContent.appendChild(createSection(`${label} (${filtered.length})`, filtered, filtered));
+        // Era filter chips inside Drive / Mood playlists (All | Old Classics | Modern)
+        const retroCount = baseFiltered.filter(s => s.isRetro).length;
+        const modernCount = baseFiltered.filter(s => !s.isRetro).length;
+        if (retroCount > 0 && modernCount > 0) {
+            const eraBar = document.createElement('div');
+            eraBar.className = 'filter-chips-row';
+            [
+                { key: 'all', label: 'All Songs', count: baseFiltered.length },
+                { key: 'retro', label: 'Old Classics', count: retroCount },
+                { key: 'modern', label: 'Modern', count: modernCount }
+            ].forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = `filter-chip ${selectedEraFilter === opt.key ? 'active' : ''}`;
+                btn.innerHTML = `<span>${opt.label}</span><span class="chip-count">${opt.count}</span>`;
+                btn.addEventListener('click', () => {
+                    selectedEraFilter = opt.key;
+                    renderSmartMoodView(mood);
+                });
+                eraBar.appendChild(btn);
+            });
+            dynamicContent.appendChild(eraBar);
+        }
+
+        const filtered = baseFiltered.filter(s => songMatchesEra(s, selectedEraFilter));
+        if (filtered.length === 0) {
+            const randomSongs = [...allSongs].sort(() => 0.5 - Math.random()).slice(0, 6);
+            dynamicContent.appendChild(createSection(label, randomSongs, randomSongs));
+        } else {
+            dynamicContent.appendChild(createSection(`${label} (${filtered.length})`, filtered, filtered));
+        }
     }
+    lucide.createIcons({ root: dynamicContent });
 }
 
 function renderSearchView(query) {
@@ -998,10 +1112,13 @@ function reRenderCurrentView() {
     else if(navLibrary.classList.contains('active')) renderLibraryView();
     else if(navFavorites.classList.contains('active')) renderFavoritesView();
     else if(navRetro && navRetro.classList.contains('active')) renderSmartMoodView('Retro Classics');
+    else if(navMorningDrive && navMorningDrive.classList.contains('active')) renderSmartMoodView('Morning Drive');
+    else if(navAfternoonDrive && navAfternoonDrive.classList.contains('active')) renderSmartMoodView('Afternoon Drive');
+    else if(navNightDrive && navNightDrive.classList.contains('active')) renderSmartMoodView('Night Drive');
+    else if(navSoloDrive && navSoloDrive.classList.contains('active')) renderSmartMoodView('Solo Drive');
     else if(navChill.classList.contains('active')) renderSmartMoodView('Chill');
     else if(navWorkout.classList.contains('active')) renderSmartMoodView('Workout');
     else if(navFocus.classList.contains('active')) renderSmartMoodView('Focus');
-    else if(navDriving.classList.contains('active')) renderSmartMoodView('Driving');
     
     if(isQueueOpen) renderQueueView();
 }
@@ -1515,17 +1632,23 @@ function drawerNavigate(renderFn, activeNavId) {
 
 const mdFavorites = document.getElementById('md-nav-favorites');
 const mdRetro = document.getElementById('md-nav-retro');
+const mdMorningDrive = document.getElementById('md-nav-morning-drive');
+const mdAfternoonDrive = document.getElementById('md-nav-afternoon-drive');
+const mdNightDrive = document.getElementById('md-nav-night-drive');
+const mdSoloDrive = document.getElementById('md-nav-solo-drive');
 const mdChill = document.getElementById('md-nav-chill');
 const mdWorkout = document.getElementById('md-nav-workout');
 const mdFocus = document.getElementById('md-nav-focus');
-const mdDriving = document.getElementById('md-nav-driving');
 
-if (mdFavorites) mdFavorites.addEventListener('click', (e) => { e.preventDefault(); drawerNavigate(renderFavoritesView, 'nav-favorites'); });
-if (mdRetro)     mdRetro.addEventListener('click',     (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Retro Classics'), 'nav-retro'); });
-if (mdChill)     mdChill.addEventListener('click',     (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Chill'), 'nav-chill'); });
-if (mdWorkout)   mdWorkout.addEventListener('click',   (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Workout'), 'nav-workout'); });
-if (mdFocus)     mdFocus.addEventListener('click',     (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Focus'), 'nav-focus'); });
-if (mdDriving)   mdDriving.addEventListener('click',   (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Driving'), 'nav-driving'); });
+if (mdFavorites)      mdFavorites.addEventListener('click',      (e) => { e.preventDefault(); drawerNavigate(renderFavoritesView, 'nav-favorites'); });
+if (mdRetro)          mdRetro.addEventListener('click',          (e) => { e.preventDefault(); selectedRetroGenre = 'All'; drawerNavigate(() => renderSmartMoodView('Retro Classics'), 'nav-retro'); });
+if (mdMorningDrive)   mdMorningDrive.addEventListener('click',   (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Morning Drive'), 'nav-morning-drive'); });
+if (mdAfternoonDrive) mdAfternoonDrive.addEventListener('click', (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Afternoon Drive'), 'nav-afternoon-drive'); });
+if (mdNightDrive)     mdNightDrive.addEventListener('click',     (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Night Drive'), 'nav-night-drive'); });
+if (mdSoloDrive)      mdSoloDrive.addEventListener('click',      (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Solo Drive'), 'nav-solo-drive'); });
+if (mdChill)          mdChill.addEventListener('click',          (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Chill'), 'nav-chill'); });
+if (mdWorkout)        mdWorkout.addEventListener('click',        (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Workout'), 'nav-workout'); });
+if (mdFocus)          mdFocus.addEventListener('click',          (e) => { e.preventDefault(); drawerNavigate(() => renderSmartMoodView('Focus'), 'nav-focus'); });
 
 // Mobile inline search
 if (searchInputInline) {
