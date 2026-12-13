@@ -156,8 +156,19 @@ app.get('/api/songs', requireAuth, async (req, res) => {
         .trim();
     };
 
+    // Low-bitrate (<120kbps) tracks excluded from portal for audio quality
+    const LOW_QUALITY_EXCLUDED_IDS = new Set([
+      'Intha_Punnagai_Enna_Vilai_-Aasai_Mugam_sy5n2n',
+      'Andru_Vanthathum_-Periya_Idathu_Pen_upwijv',
+      'Neethan_Enakku_-Kudiyiruntha_Koyil_lgzpvg',
+      'Arumbagi_Mottagi_Poovagi_oph7ek',
+      'Aasaiyila_Paathi_Katti_pungoa',
+      'Love_Birds_Love_Birds_trvhvg',
+      'Kumari_Pennin_ud7s3l'
+    ]);
+
     const rawSongs = await Promise.all(allResources
-      .filter(file => !file.public_id.startsWith('samples/'))
+      .filter(file => !file.public_id.startsWith('samples/') && !LOW_QUALITY_EXCLUDED_IDS.has(file.public_id))
       .map(async file => {
         const cleanName = file.public_id.split('/').pop().replace(/\.[^/.]+$/, "").replace(/[_-]/g, ' ').replace(/\s*(MassTamilan|PenduJatt).*/gi, '').replace(/\s+[a-z0-9]{6}$/i, '').trim();
         
