@@ -1914,3 +1914,159 @@ button { background: none; border: none; color: inherit; cursor: pointer; }
         justify-content: center;
     }
 }
+
+/* ============================================
+   ANDROID BATTERY SAVER & ECO DRIVING MODE
+   ============================================ */
+.top-bar-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.driving-mode-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #34d399;
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.38);
+    transition: background 0.2s ease, transform 0.15s ease;
+    white-space: nowrap;
+}
+
+.driving-mode-pill i {
+    width: 16px;
+    height: 16px;
+}
+
+.driving-mode-pill:hover,
+.driving-mode-pill:active {
+    background: rgba(16, 185, 129, 0.28);
+    color: #fff;
+}
+
+/* OLED Pure-Black Driving Mode */
+body.driving-mode .bg-shape {
+    display: none !important;
+    animation: none !important;
+}
+
+body.driving-mode .car-mode-overlay {
+    background: #000000 !important;
+    animation: none !important;
+}
+
+body.driving-mode .car-mode-art {
+    box-shadow: none !important;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    object-position: top center;
+}
+
+body.driving-mode .car-play-btn {
+    box-shadow: none !important;
+}
+
+.car-mode-status-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.car-buffer-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 6px 11px;
+    border-radius: 999px;
+    color: #34d399;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.car-buffer-pill[data-state="buffering"] {
+    color: #fbbf24;
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.35);
+}
+
+.car-buffer-pill[data-state="offline"] {
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.14);
+    border-color: rgba(56, 189, 248, 0.35);
+}
+
+.car-buffer-pill i {
+    width: 14px;
+    height: 14px;
+}
+
+.car-vibe-strip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 4px 16px 8px;
+    width: 100%;
+    flex-wrap: wrap;
+}
+
+.car-vibe-pill {
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #cbd5e1;
+    background: #111827;
+    border: 1px solid #1f2937;
+    min-height: 36px;
+}
+
+.car-vibe-pill.active,
+.car-vibe-pill:active {
+    background: #2563eb;
+    border-color: #3b82f6;
+    color: #ffffff;
+}
+
+/* Mobile / Android GPU & Battery Optimizations:
+   Disable heavy 60fps blur(120px) background orbs and backdrop-filter compositing on phones */
+@media (max-width: 1024px) {
+    .bg-shape {
+        display: none !important;
+        animation: none !important;
+    }
+    .app-container,
+    .glass-panel-header,
+    .music-card,
+    .player-bar,
+    .card-like-btn {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+    .app-container {
+        background: #070e1c;
+    }
+    .glass-panel-header {
+        background: rgba(15, 23, 42, 0.96);
+    }
+    .music-card {
+        background: #131c31;
+        transition: none;
+    }
+    .music-card:hover {
+        transform: none;
+        box-shadow: none;
+    }
+    .driving-mode-pill span {
+        font-size: 12px;
+    }
+}

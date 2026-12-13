@@ -9,6 +9,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#070e1c">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -59,6 +61,10 @@
                 <a href="#" class="nav-item" id="nav-library">
                     <i data-lucide="library"></i>
                     <span>Your Library</span>
+                </a>
+                <a href="#" class="nav-item" id="nav-driving-mode">
+                    <i data-lucide="car"></i>
+                    <span>Driving Mode</span>
                 </a>
                 <a href="#" class="nav-item" id="btn-logout" style="margin-top: auto; color: #ef4444;">
                     <i data-lucide="log-out"></i>
@@ -112,8 +118,14 @@
                     <input type="text" id="search-input-inline" placeholder="Search songs, movies, artists...">
                 </div>
 
-                <div class="user-profile" id="user-profile-btn" title="Login / Profile">
-                    <i data-lucide="user"></i>
+                <div class="top-bar-actions">
+                    <button class="driving-mode-pill" id="btn-driving-mode" title="Battery-Saver Driving Mode">
+                        <i data-lucide="car"></i>
+                        <span>Drive Mode</span>
+                    </button>
+                    <div class="user-profile" id="user-profile-btn" title="Login / Profile">
+                        <i data-lucide="user"></i>
+                    </div>
                 </div>
             </header>
 
@@ -360,17 +372,31 @@
         </div>
     </div>
 
-    <!-- Car Mode Overlay -->
+    <!-- Driving Mode Overlay (OLED Battery Saver + Network Buffer) -->
     <div class="car-mode-overlay" id="car-mode-overlay">
         <div class="car-mode-header">
             <button class="car-mode-exit" id="car-mode-exit">
                 <i data-lucide="x"></i>
-                <span>Exit Car Mode</span>
+                <span>Exit</span>
             </button>
-            <div class="car-mode-badge">
-                <i data-lucide="car"></i>
-                <span>Car Mode</span>
+            <div class="car-mode-status-group">
+                <div class="car-buffer-pill" id="car-buffer-status">
+                    <i data-lucide="shield-check"></i>
+                    <span>Eco Buffer Ready</span>
+                </div>
+                <div class="car-mode-badge">
+                    <i data-lucide="battery-charging"></i>
+                    <span>Eco Drive</span>
+                </div>
             </div>
+        </div>
+
+        <div class="car-vibe-strip" id="car-vibe-strip">
+            <button class="car-vibe-pill" data-vibe="Morning Drive">Morning</button>
+            <button class="car-vibe-pill" data-vibe="Afternoon Drive">Afternoon</button>
+            <button class="car-vibe-pill" data-vibe="Night Drive">Night</button>
+            <button class="car-vibe-pill" data-vibe="Solo Drive">Solo</button>
+            <button class="car-vibe-pill" data-vibe="Retro Classics">Retro</button>
         </div>
 
         <div class="car-mode-art-wrap">
@@ -394,13 +420,13 @@
         </div>
 
         <div class="car-mode-controls">
-            <button class="car-ctrl-btn" id="car-prev">
+            <button class="car-ctrl-btn" id="car-prev" aria-label="Previous">
                 <i data-lucide="skip-back"></i>
             </button>
-            <button class="car-play-btn" id="car-play">
+            <button class="car-play-btn" id="car-play" aria-label="Play or Pause">
                 <i data-lucide="play"></i>
             </button>
-            <button class="car-ctrl-btn" id="car-next">
+            <button class="car-ctrl-btn" id="car-next" aria-label="Next">
                 <i data-lucide="skip-forward"></i>
             </button>
         </div>
@@ -413,6 +439,10 @@
             <button class="car-sec-btn" id="car-repeat">
                 <i data-lucide="repeat"></i>
                 <span>Repeat</span>
+            </button>
+            <button class="car-sec-btn" id="car-wakelock" title="Keep screen awake while driving">
+                <i data-lucide="sun"></i>
+                <span>Screen On</span>
             </button>
         </div>
     </div>

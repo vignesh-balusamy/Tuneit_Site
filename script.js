@@ -356,40 +356,68 @@ function restorePlaybackState() {
 
 // --- Audio Visualizer & Battery Saver ---
 const canvas = document.getElementById('visualizer');
-const ctx = canvas.getContext('2d');
+const ctx = canvas ? canvas.getContext('2d') : null;
 const btnVisualizerToggle = document.getElementById('btn-visualizer-toggle');
 
+const isMobileDevice = () => window.innerWidth <= 1024 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
 let audioCtx, analyser, source;
-let isVisualizerEnabled = true;
-let animationId;
+// Off by default on mobile/Android so the OS uses low-power hardware audio offload
+let isVisualizerEnabled = !isMobileDevice();
+let animationId = null;
+let cachedVisGradient = null;
+let isDrivingMode = false;
+
+function stopVisualizerLoop() {
+    if (animationId !== null) {
+        cancelAnimationFrame(animationId);
+        animationId = null;
+    }
+    if (ctx && canvas) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+}
+
+function startVisualizerLoop() {
+    if (!isVisualizerEnabled || isDrivingMode || document.hidden || !isPlaying || !analyser || !ctx) return;
+    if (animationId !== null) return;
+    animationId = requestAnimationFrame(drawVisualizer);
+}
 
 function initVisualizer() {
-    if (audioCtx) return; 
+    if (isMobileDevice() && !isVisualizerEnabled) return;
+    if (audioCtx || !canvas || !ctx) return;
     try {
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         analyser = audioCtx.createAnalyser();
         source = audioCtx.createMediaElementSource(audio);
         source.connect(analyser);
         analyser.connect(audioCtx.destination);
-        analyser.fftSize = 256;
+        analyser.fftSize = 128; // Lighter FFT size for lower CPU usage
         
         resizeCanvas();
         window.addEventListener('resize', resizeCanvas);
-        drawVisualizer();
+        startVisualizerLoop();
     } catch (e) {
         console.error("AudioContext blocked or failed", e);
     }
 }
 
 function resizeCanvas() {
+    if (!canvas || !canvas.parentElement) return;
     canvas.width = canvas.parentElement.clientWidth;
     canvas.height = canvas.parentElement.clientHeight;
+    if (ctx) {
+        cachedVisGradient = ctx.createLinearGradient(0, canvas.height, 0, 0);
+        cachedVisGradient.addColorStop(0, 'rgba(59, 130, 246, 0.4)');
+        cachedVisGradient.addColorStop(1, 'rgba(139, 92, 246, 0.95)');
+    }
 }
 
 function drawVisualizer() {
-    if (!isVisualizerEnabled || document.hidden) {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        animationId = requestAnimationFrame(drawVisualizer);
+    animationId = null;
+    if (!isVisualizerEnabled || isDrivingMode || document.hidden || !isPlaying || !analyser || !ctx) {
+        if (ctx && canvas) ctx.clearRect(0, 0, canvas.width, canvas.height);
         return;
     }
 
@@ -398,50 +426,47 @@ function drawVisualizer() {
     analyser.getByteFrequencyData(dataArray);
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = cachedVisGradient || '#60a5fa';
     
     const barWidth = (canvas.width / bufferLength) * 2.5;
-    let barHeight;
     let x = 0;
 
     for (let i = 0; i < bufferLength; i++) {
-        barHeight = dataArray[i] / 4; 
-        
+        const barHeight = dataArray[i] / 4;
         ctx.beginPath();
-        // Use standard rounded caps for a premium pill look
-        ctx.roundRect(x, canvas.height - barHeight - 5, barWidth - 2, barHeight + 5, 5);
-        
-        const gradient = ctx.createLinearGradient(0, canvas.height, 0, canvas.height - barHeight);
-        gradient.addColorStop(0, 'rgba(59, 130, 246, 0.4)');
-        gradient.addColorStop(1, 'rgba(139, 92, 246, 1)');
-        
-        ctx.fillStyle = gradient;
-        ctx.shadowBlur = 12;
-        ctx.shadowColor = 'rgba(139, 92, 246, 0.6)';
+        ctx.roundRect(x, canvas.height - barHeight - 5, barWidth - 2, barHeight + 5, 4);
         ctx.fill();
-        
         x += barWidth;
     }
     
     animationId = requestAnimationFrame(drawVisualizer);
 }
 
-btnVisualizerToggle.addEventListener('click', () => {
-    isVisualizerEnabled = !isVisualizerEnabled;
-    if (isVisualizerEnabled) {
-        btnVisualizerToggle.innerHTML = '<i data-lucide="activity" style="color: var(--accent);"></i>';
-        if(!audioCtx && isPlaying) initVisualizer();
-    } else {
-        btnVisualizerToggle.innerHTML = '<i data-lucide="activity" style="color: var(--text-muted);"></i>';
-    }
-    lucide.createIcons();
-});
+if (btnVisualizerToggle) {
+    btnVisualizerToggle.innerHTML = `<i data-lucide="activity" style="color: ${isVisualizerEnabled ? 'var(--accent)' : 'var(--text-muted)'};"></i>`;
+    btnVisualizerToggle.addEventListener('click', () => {
+        isVisualizerEnabled = !isVisualizerEnabled;
+        if (isVisualizerEnabled) {
+            btnVisualizerToggle.innerHTML = '<i data-lucide="activity" style="color: var(--accent);"></i>';
+            if (!audioCtx && isPlaying) initVisualizer();
+            else startVisualizerLoop();
+        } else {
+            btnVisualizerToggle.innerHTML = '<i data-lucide="activity" style="color: var(--text-muted);"></i>';
+            stopVisualizerLoop();
+        }
+        lucide.createIcons({ root: btnVisualizerToggle });
+    });
+}
 
 document.addEventListener('visibilitychange', () => {
     const shapes = document.querySelectorAll('.bg-shape');
     if (document.hidden) {
         shapes.forEach(s => s.classList.add('paused'));
+        stopVisualizerLoop();
+        savePlaybackState();
     } else {
-        shapes.forEach(s => s.classList.remove('paused'));
+        if (!isDrivingMode) shapes.forEach(s => s.classList.remove('paused'));
+        startVisualizerLoop();
     }
 });
 
@@ -1235,9 +1260,105 @@ function renderQueueView() {
     lucide.createIcons({root: queueList});
 }
 
+// --- Smart Lookahead Audio Buffer (for Driving & Unstable Networks) ---
+const DRIVE_BUFFER_CACHE = 'tuneit-drive-buffer';
+const MAX_BUFFERED_TRACKS = 15;
+let activeBlobUrl = null;
+let isPrefetching = false;
+let bufferedUrlsSet = new Set();
+
+function updateBufferStatusUI(text, state = 'ready') {
+    const el = document.getElementById('car-buffer-status');
+    if (!el) return;
+    el.dataset.state = state;
+    const span = el.querySelector('span');
+    if (span) span.textContent = text;
+}
+
+async function getCachedAudioBlobUrl(songUrl) {
+    if (!('caches' in window)) return null;
+    try {
+        for (const cacheName of ['tuneit-offline-songs', DRIVE_BUFFER_CACHE]) {
+            const cache = await caches.open(cacheName);
+            const match = await cache.match(songUrl);
+            if (match) {
+                const blob = await match.blob();
+                if (blob && blob.size > 0) {
+                    if (activeBlobUrl) URL.revokeObjectURL(activeBlobUrl);
+                    activeBlobUrl = URL.createObjectURL(blob);
+                    return activeBlobUrl;
+                }
+            }
+        }
+    } catch (e) {}
+    return null;
+}
+
+async function bufferSingleSong(song) {
+    if (!song || !song.url || !('caches' in window) || !navigator.onLine) return false;
+    try {
+        const offlineCache = await caches.open('tuneit-offline-songs');
+        if (await offlineCache.match(song.url)) {
+            bufferedUrlsSet.add(song.url);
+            return true;
+        }
+        const bufCache = await caches.open(DRIVE_BUFFER_CACHE);
+        if (await bufCache.match(song.url)) {
+            bufferedUrlsSet.add(song.url);
+            return true;
+        }
+        const res = await fetch(song.url, { mode: 'cors' });
+        if (!res.ok) return false;
+        await bufCache.put(song.url, res.clone());
+        bufferedUrlsSet.add(song.url);
+
+        // Trim rolling buffer to prevent excess storage use
+        const keys = await bufCache.keys();
+        if (keys.length > MAX_BUFFERED_TRACKS) {
+            const excess = keys.length - MAX_BUFFERED_TRACKS;
+            for (let i = 0; i < excess; i++) {
+                await bufCache.delete(keys[i]);
+                bufferedUrlsSet.delete(keys[i].url);
+            }
+        }
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
+async function prefetchUpcomingTracks(startIdx, lookahead = 2) {
+    if (isPrefetching || !currentPlaylist || currentPlaylist.length === 0) return;
+    if (!navigator.onLine) {
+        updateBufferStatusUI('Offline • Using Buffer', 'offline');
+        return;
+    }
+    isPrefetching = true;
+    const targets = [];
+    for (let offset = 0; offset <= lookahead; offset++) {
+        const idx = (startIdx + offset) % currentPlaylist.length;
+        if (currentPlaylist[idx]) targets.push(currentPlaylist[idx]);
+    }
+    let readyCount = 0;
+    updateBufferStatusUI(`Buffering next ${lookahead}...`, 'buffering');
+    for (const song of targets) {
+        const ok = await bufferSingleSong(song);
+        if (ok) readyCount++;
+    }
+    isPrefetching = false;
+    if (!navigator.onLine) {
+        updateBufferStatusUI('Offline • Using Buffer', 'offline');
+    } else if (readyCount > 0) {
+        const ahead = Math.max(0, readyCount - 1);
+        updateBufferStatusUI(ahead > 0 ? `Buffered • +${ahead} ready` : 'Buffered • Ready', 'ready');
+    } else {
+        updateBufferStatusUI('Streaming Live', 'ready');
+    }
+}
+
 // --- Playback Logic ---
 
-function playSong(songId) {
+async function playSong(songId) {
     const songIndex = currentPlaylist.findIndex(s => s.id === songId);
     if(songIndex === -1) return;
     
@@ -1250,14 +1371,24 @@ function playSong(songId) {
 
     currentIndex = songIndex;
     currentSongId = songId;
-    audio.src = song.url;
+
+    // Prefer locally buffered/offline audio blob so playback is instant & immune to network drops
+    const cachedBlobUrl = await getCachedAudioBlobUrl(song.url);
+    if (cachedBlobUrl) {
+        audio.src = cachedBlobUrl;
+        updateBufferStatusUI(navigator.onLine ? 'Playing from Buffer' : 'Offline • Playing Buffer', navigator.onLine ? 'ready' : 'offline');
+    } else {
+        if (activeBlobUrl) { URL.revokeObjectURL(activeBlobUrl); activeBlobUrl = null; }
+        audio.src = song.url;
+    }
     
     if(audioCtx && audioCtx.state === 'suspended') {
         audioCtx.resume();
     }
 
     audio.play().then(() => {
-        if(isVisualizerEnabled && !audioCtx) initVisualizer();
+        if(isVisualizerEnabled && !isDrivingMode && !audioCtx) initVisualizer();
+        else startVisualizerLoop();
     }).catch(e => console.error("Playback failed:", e));
     
     bottomTitle.textContent = song.title;
@@ -1271,9 +1402,12 @@ function playSong(songId) {
     
     updateLikeIcon();
     updateCarModeUI();
-    reRenderCurrentView();
+    syncActiveCardIcons();
     setupMediaSession(song);
     savePlaybackState();
+
+    // Proactively buffer current + upcoming tracks in background (3 ahead in Driving Mode, 2 normally)
+    prefetchUpcomingTracks(songIndex, isDrivingMode ? 3 : 2);
 }
 
 function togglePlayPause() {
@@ -1290,7 +1424,8 @@ function togglePlayPause() {
     if (audio.paused) {
         if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
         audio.play().then(() => {
-             if(isVisualizerEnabled && !audioCtx) initVisualizer();
+             if(isVisualizerEnabled && !isDrivingMode && !audioCtx) initVisualizer();
+             else startVisualizerLoop();
         }).catch(e => console.error("Playback failed:", e));
     } else {
         audio.pause();
@@ -1403,6 +1538,25 @@ function updateControlStyles() {
     lucide.createIcons();
 }
 
+function syncActiveCardIcons() {
+    document.querySelectorAll('.music-card.active-card').forEach(card => {
+        card.classList.remove('active-card');
+        const btn = card.querySelector('.card-play-btn');
+        if (btn) {
+            btn.innerHTML = '<i data-lucide="play" style="margin-left: 2px"></i>';
+            lucide.createIcons({ root: btn });
+        }
+    });
+    if (!currentSongId) return;
+    document.querySelectorAll(`.card-play-btn[data-id="${CSS.escape(currentSongId)}"]`).forEach(btn => {
+        const card = btn.closest('.music-card');
+        if (card) card.classList.add('active-card');
+        btn.innerHTML = `<i data-lucide="${isPlaying ? 'pause' : 'play'}" style="margin-left: ${isPlaying ? '0' : '2px'}"></i>`;
+        lucide.createIcons({ root: btn });
+    });
+    if (isQueueOpen) renderQueueView();
+}
+
 function updatePlayIcons(state) {
     const isPlay = state === 'play';
 
@@ -1410,12 +1564,14 @@ function updatePlayIcons(state) {
     bottomPlayBtn.innerHTML = isPlay
         ? '<i data-lucide="play" id="play-icon-bottom" style="margin-left: 2px;"></i>'
         : '<i data-lucide="pause" id="play-icon-bottom"></i>';
+    lucide.createIcons({ root: bottomPlayBtn });
 
     // Full-screen player overlay (mobile)
     if (fpPlayPauseBtn) {
         fpPlayPauseBtn.innerHTML = isPlay
             ? '<i data-lucide="play" style="margin-left:2px;"></i>'
             : '<i data-lucide="pause"></i>';
+        lucide.createIcons({ root: fpPlayPauseBtn });
     }
 
     // Car Mode player
@@ -1423,57 +1579,122 @@ function updatePlayIcons(state) {
         carPlayBtn.innerHTML = isPlay
             ? '<i data-lucide="play" style="margin-left:4px;"></i>'
             : '<i data-lucide="pause"></i>';
+        lucide.createIcons({ root: carPlayBtn });
     }
 
     if ('mediaSession' in navigator)
         navigator.mediaSession.playbackState = isPlay ? 'paused' : 'playing';
 
-    lucide.createIcons();
-    reRenderCurrentView();
+    syncActiveCardIcons();
 }
 
-// --- Audio Events ---
+// --- Audio Events & Network Drop Resilience ---
+let lastProgressTick = 0;
+let lastStateSaveTime = 0;
+let retryTimeout = null;
+
 audio.addEventListener('play', () => {
     isPlaying = true;
     updatePlayIcons('pause');
+    startVisualizerLoop();
 });
 
 audio.addEventListener('pause', () => {
     isPlaying = false;
     updatePlayIcons('play');
+    stopVisualizerLoop();
+    savePlaybackState();
 });
 
 audio.addEventListener('loadedmetadata', () => {
     const dur = formatTime(audio.duration);
     totalTimeEl.textContent = dur;
-    // Sync full-screen player total time
     if (fpTotalTimeEl) fpTotalTimeEl.textContent = dur;
-    // Sync Car Mode total time
     if (carTotalEl) carTotalEl.textContent = dur;
 });
 
 audio.addEventListener('timeupdate', () => {
-    if(audio.duration) {
-        const progressPercent = (audio.currentTime / audio.duration) * 100;
-        const currentFormatted = formatTime(audio.currentTime);
+    if (!audio.duration || document.hidden) return;
+    const now = Date.now();
+    // Throttle UI updates to save CPU/battery on Android (every 500ms in Driving Mode/mobile, 250ms on desktop)
+    const minInterval = (isDrivingMode || isMobileDevice()) ? 500 : 250;
+    if (now - lastProgressTick < minInterval) return;
+    lastProgressTick = now;
 
-        // Mini player progress
+    const progressPercent = (audio.currentTime / audio.duration) * 100;
+    const currentFormatted = formatTime(audio.currentTime);
+
+    if (isDrivingMode) {
+        if (carProgressFill) carProgressFill.style.width = `${progressPercent}%`;
+        if (carCurrentEl) carCurrentEl.textContent = currentFormatted;
+    } else {
         progressBarFill.style.width = `${progressPercent}%`;
         currentTimeEl.textContent = currentFormatted;
-
-        // Full-screen player progress
-        if (fpProgressFill) fpProgressFill.style.width = `${progressPercent}%`;
-        if (fpCurrentTimeEl) fpCurrentTimeEl.textContent = currentFormatted;
-        if (fpTotalTimeEl)   fpTotalTimeEl.textContent = formatTime(audio.duration);
-
-        // Car Mode progress
-        if (carProgressFill) carProgressFill.style.width = `${progressPercent}%`;
-        if (carCurrentEl)    carCurrentEl.textContent = currentFormatted;
-        if (carTotalEl)      carTotalEl.textContent = formatTime(audio.duration);
-
-        if(Math.floor(audio.currentTime) % 3 === 0) {
-            savePlaybackState();
+        if (fullPlayerOverlay && fullPlayerOverlay.classList.contains('open')) {
+            if (fpProgressFill) fpProgressFill.style.width = `${progressPercent}%`;
+            if (fpCurrentTimeEl) fpCurrentTimeEl.textContent = currentFormatted;
         }
+    }
+
+    // Save playback state at most once every 10 seconds to avoid localStorage churn
+    if (now - lastStateSaveTime >= 10000) {
+        lastStateSaveTime = now;
+        savePlaybackState();
+    }
+});
+
+audio.addEventListener('waiting', () => {
+    updateBufferStatusUI(navigator.onLine ? 'Buffering...' : 'Weak signal • Waiting...', 'buffering');
+});
+
+audio.addEventListener('playing', () => {
+    if (!navigator.onLine) {
+        updateBufferStatusUI('Offline • Playing Buffer', 'offline');
+    } else if (activeBlobUrl) {
+        updateBufferStatusUI('Buffered • Smooth Play', 'ready');
+    }
+});
+
+audio.addEventListener('stalled', () => {
+    if (!navigator.onLine) {
+        updateBufferStatusUI('No signal • Trying buffer...', 'offline');
+    }
+});
+
+audio.addEventListener('error', async () => {
+    if (!currentSongId || !currentPlaylist.length) return;
+    if (!navigator.onLine) {
+        updateBufferStatusUI('Offline • Skipping to buffered', 'offline');
+        // Find next buffered track in playlist so music doesn't stop while driving
+        for (let offset = 1; offset < currentPlaylist.length; offset++) {
+            const idx = (currentIndex + offset) % currentPlaylist.length;
+            const candidate = currentPlaylist[idx];
+            if (candidate && bufferedUrlsSet.has(candidate.url)) {
+                playSong(candidate.id);
+                return;
+            }
+        }
+    } else if (!retryTimeout) {
+        const resumeAt = audio.currentTime || 0;
+        retryTimeout = setTimeout(() => {
+            retryTimeout = null;
+            if (audio.paused && currentSongId) {
+                audio.load();
+                audio.currentTime = resumeAt;
+                audio.play().catch(() => {});
+            }
+        }, 3000);
+    }
+});
+
+window.addEventListener('offline', () => {
+    updateBufferStatusUI('Offline • Using Buffer', 'offline');
+});
+
+window.addEventListener('online', () => {
+    updateBufferStatusUI('Back Online • Buffering...', 'buffering');
+    if (currentIndex >= 0) {
+        prefetchUpcomingTracks(currentIndex, isDrivingMode ? 3 : 2);
     }
 });
 
@@ -1663,38 +1884,95 @@ if (mobileMenuBtn) mobileMenuBtn.addEventListener('click', () => {
 });
 
 // ============================================
-// CAR MODE HANDLERS
+// ECO DRIVING MODE HANDLERS (Battery Saver + Buffer)
 // ============================================
+const btnDrivingModeTop = document.getElementById('btn-driving-mode');
+const navDrivingMode = document.getElementById('nav-driving-mode');
+const carVibeStrip = document.getElementById('car-vibe-strip');
+const carWakeLockBtn = document.getElementById('car-wakelock');
+
+let activeDriveVibe = null;
+let wakeLockSentinel = null;
+let isWakeLockDesired = false;
+
+function getTimeOfDayDriveVibe() {
+    const h = new Date().getHours();
+    if (h >= 5 && h < 12) return 'Morning Drive';
+    if (h >= 12 && h < 18) return 'Afternoon Drive';
+    return 'Night Drive';
+}
+
+async function setWakeLock(enable) {
+    isWakeLockDesired = enable;
+    if (carWakeLockBtn) carWakeLockBtn.classList.toggle('active', enable);
+    if (!('wakeLock' in navigator)) return;
+    try {
+        if (enable && isDrivingMode) {
+            wakeLockSentinel = await navigator.wakeLock.request('screen');
+            wakeLockSentinel.addEventListener('release', () => {
+                wakeLockSentinel = null;
+            });
+        } else if (wakeLockSentinel) {
+            await wakeLockSentinel.release();
+            wakeLockSentinel = null;
+        }
+    } catch (e) {}
+}
+
+function startDriveVibePlaylist(vibeKey) {
+    const matching = allSongs.filter(s => songMatchesVibe(s, vibeKey));
+    if (matching.length === 0) return;
+    activeDriveVibe = vibeKey;
+    currentPlaylist = matching;
+    if (carVibeStrip) {
+        carVibeStrip.querySelectorAll('.car-vibe-pill').forEach(p => {
+            p.classList.toggle('active', p.dataset.vibe === vibeKey);
+        });
+    }
+    playSong(matching[0].id);
+}
 
 function openCarMode() {
-    if (carModeOverlay) {
-        carModeOverlay.classList.add('active');
-        fullPlayerOverlay.classList.remove('open'); // Hide full player when car mode starts
-        updateCarModeUI();
-        lucide.createIcons({ root: carModeOverlay });
+    if (!carModeOverlay) return;
+    isDrivingMode = true;
+    document.body.classList.add('driving-mode');
+    stopVisualizerLoop();
+    carModeOverlay.classList.add('active');
+    if (fullPlayerOverlay) fullPlayerOverlay.classList.remove('open');
+
+    // If nothing is queued yet, load the best playlist for the current time of day
+    if (!currentSongId && allSongs.length > 0) {
+        const autoVibe = getTimeOfDayDriveVibe();
+        startDriveVibePlaylist(autoVibe);
+    } else if (currentIndex >= 0) {
+        prefetchUpcomingTracks(currentIndex, 3);
     }
+
+    updateCarModeUI();
+    lucide.createIcons({ root: carModeOverlay });
 }
 
 function closeCarMode() {
-    if (carModeOverlay) {
-        carModeOverlay.classList.remove('active');
-    }
+    isDrivingMode = false;
+    document.body.classList.remove('driving-mode');
+    if (carModeOverlay) carModeOverlay.classList.remove('active');
+    setWakeLock(false);
+    startVisualizerLoop();
 }
 
 function updateCarModeUI() {
-    if (!currentSongId || !carModeOverlay.classList.contains('active')) return;
+    if (!carModeOverlay || !carModeOverlay.classList.contains('active')) return;
     
     const song = allSongs.find(s => s.id === currentSongId);
-    if (!song) return;
-
-    if (carTitle) carTitle.textContent = song.title;
-    if (carArtist) carArtist.textContent = song.artist || 'Unknown Artist';
-    if (carArt) carArt.src = song.thumbnail || 'assets/album_art.png';
-
-    // Update Shuffle/Repeat buttons in Car Mode
-    if (carShuffleBtn) {
-        carShuffleBtn.classList.toggle('active', isShuffle);
+    if (song) {
+        if (carTitle) carTitle.textContent = song.title;
+        if (carArtist) carArtist.textContent = song.movie && song.movie !== 'Unknown Movie'
+            ? `${song.movie} • ${song.artist}`
+            : (song.artist || 'Unknown Artist');
+        if (carArt) carArt.src = song.thumbnail || 'assets/album_art.png';
     }
+
+    if (carShuffleBtn) carShuffleBtn.classList.toggle('active', isShuffle);
     if (carRepeatBtn) {
         carRepeatBtn.classList.toggle('active', repeatMode > 0);
         const icon = carRepeatBtn.querySelector('i');
@@ -1703,24 +1981,40 @@ function updateCarModeUI() {
             lucide.createIcons({ root: carRepeatBtn });
         }
     }
+    if (carWakeLockBtn) carWakeLockBtn.classList.toggle('active', isWakeLockDesired);
 }
 
+if (btnDrivingModeTop) btnDrivingModeTop.addEventListener('click', openCarMode);
+if (navDrivingMode) navDrivingMode.addEventListener('click', (e) => { e.preventDefault(); openCarMode(); });
 if (fpCarModeBtn) fpCarModeBtn.addEventListener('click', openCarMode);
 if (carModeExitBtn) carModeExitBtn.addEventListener('click', closeCarMode);
+
+// Quick Drive Vibe switcher inside Driving Mode
+if (carVibeStrip) {
+    carVibeStrip.querySelectorAll('.car-vibe-pill').forEach(btn => {
+        btn.addEventListener('click', () => startDriveVibePlaylist(btn.dataset.vibe));
+    });
+}
 
 // Car Mode Controls
 if (carPlayBtn) carPlayBtn.addEventListener('click', togglePlayPause);
 if (carPrevBtn) carPrevBtn.addEventListener('click', playPrev);
 if (carNextBtn) carNextBtn.addEventListener('click', playNext);
 if (carShuffleBtn) carShuffleBtn.addEventListener('click', () => {
-    toggleShuffle();
+    isShuffle = !isShuffle;
+    updateControlStyles();
     updateCarModeUI();
+    savePlaybackState();
 });
 if (carRepeatBtn) carRepeatBtn.addEventListener('click', () => {
-    toggleRepeat();
+    repeatMode = (repeatMode + 1) % 3;
+    updateControlStyles();
     updateCarModeUI();
+    savePlaybackState();
 });
-
+if (carWakeLockBtn) carWakeLockBtn.addEventListener('click', () => {
+    setWakeLock(!isWakeLockDesired);
+});
 
 // Car Mode Progress Bar — tap to seek
 if (carProgressBg) {
