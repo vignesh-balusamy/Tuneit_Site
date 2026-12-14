@@ -266,39 +266,40 @@ app.get('/api/songs', requireAuth, async (req, res) => {
         }
 
         // Drive Time-of-Day & Mood Vibes
-        const vibes = [mood];
+        let vibes = [];
         const addVibe = (v) => { if (!vibes.includes(v)) vibes.push(v); };
 
-        if (isMassKuthu) {
+        if (isRetro) {
+            // Keep Retro Classics completely separate from modern Drive & Mood vibes
+            mood = 'Retro Classics';
+            vibes = ['Retro Classics'];
+        } else if (isMassKuthu) {
             // Keep Mass & Kuthu cleanly segregated from Chill/Night/Solo melodies
-            addVibe('Workout');
-            addVibe('Afternoon Drive');
+            mood = 'Mass & Kuthu';
+            vibes = ['Mass & Kuthu', 'Workout', 'Afternoon Drive'];
         } else {
-            if (isRetro && !vibes.includes('Retro Classics')) {
-                vibes.unshift('Retro Classics');
-            }
+            vibes = [mood];
 
-            // Morning Drive: fresh, classical, uplifting, breezy, devotional, sunrise melodies
-            if (retroGenre === 'Classical & Devotional' ||
-                /(paattum|olimayamana|atho antha|saravana|kaalangalil|inbam pongum|pachai kili|andru vanthathum|poongkaatru|itho enthan|kaattrae|nadhiye|thendralai|enna solla|adada|mazhai|thuli thuli|roja|poovukkul|chudithar|vaaranam|munbe|pachai nirame|new life|venmathi)/i.test(tLower)) {
+            // Morning Drive: fresh, uplifting, breezy melodies
+            if (/(kaattrae|nadhiye|thendralai|enna solla|adada|mazhai|thuli thuli|roja|poovukkul|chudithar|vaaranam|munbe|pachai nirame|new life|venmathi|pachai kiligal|moongil|pulveli|snehidhane|mayiliragae)/i.test(tLower)) {
                 addVibe('Morning Drive');
             }
 
             // Afternoon Drive: peppy, energetic, feel-good beats
-            if (mood === 'Workout' || mood === 'Driving' || retroGenre === 'Peppy & Feel-Good' || retroGenre === 'Retro Dance' ||
-                /(dailamo|pulla|yethi|hasili|ale ale|singari|suthi|akhila|akila|palaanadhu|aathadi|aattama)/i.test(tLower)) {
+            if (mood === 'Workout' || mood === 'Driving' ||
+                /(dailamo|pulla|yethi|hasili|ale ale|singari|suthi|akhila|akila|palaanadhu|aathadi|aattama|columbus|aga naga|ennavale|june july|june pona)/i.test(tLower)) {
                 addVibe('Afternoon Drive');
             }
 
-            // Night Drive: romantic, moonlight, smooth, atmospheric melodies
-            if (retroGenre === 'Old Melodies' || mood === 'Chill' ||
-                /(nilavu|vennila|rajavin paarvai|naan paarthathile|paattu paadava|paartha gnabagam|mayakkamenna|poojaikku|andha nilavathan|chittu kuruvi|unnai ondru|neeyum naanuma|oruvar meethu|intha punnagai|neethan enakku|poonthenil|nee paartha|kannazhaga|anbe en anbe|en kadhal|poongatre|naani koni|kaal mulaitha|nenjangootil|aval varuvala|onnavitta|kurukku|ennake|pavazha|kadhal)/i.test(tLower)) {
+            // Night Drive: romantic, smooth, atmospheric melodies
+            if (mood === 'Chill' ||
+                /(nee paartha|kannazhaga|anbe en anbe|en kadhal|poongatre|naani koni|kaal mulaitha|nenjangootil|aval varuvala|onnavitta|kurukku|ennake|pavazha|kadhal|munbe|partha muthal|ondra iranda|suttum vizhi|oru maalai|venmegam|venpaniye|vinmeen|vizhigalil|pirai thedum|mun andhi|mun paniyaa|enadhuyirae)/i.test(tLower)) {
                 addVibe('Night Drive');
             }
 
-            // Solo Drive: philosophical, soulful, introspective, emotional, deep melodies
-            if (retroGenre === 'Philosophical & Sad' || mood === 'Focus' ||
-                /(koduthathellam|irandu manam|yaarukkaga|olimayamana|marainthirunthu|nalanthana|vetti veru|rasave unnai|rasave unna|rasathi|arumbagi|paattu paadava|poongkaatru|kaadhal yen|kadhalukku|nee paartha|en kadhal|thendralai|roja|anbe en anbe|enna solla|unnai ondru|paartha gnabagam)/i.test(tLower)) {
+            // Solo Drive: soulful, introspective, emotional, deep melodies
+            if (mood === 'Focus' ||
+                /(kaadhal yen|kadhalukku|nee paartha|en kadhal|thendralai|roja|anbe en anbe|enna solla|kanave|pirai thedum|venmegam|mun paniyaa|poongkaatrilae|ennavo|innisai|irupathu kodi|unakkenna)/i.test(tLower)) {
                 addVibe('Solo Drive');
             }
         }
