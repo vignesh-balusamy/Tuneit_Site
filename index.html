@@ -11,7 +11,7 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#070e1c">
-    <link rel="stylesheet" href="style.css?v=13">
+    <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 
@@ -445,11 +445,17 @@
             <span id="car-voice-label">Tap for Voice Command (Next, Night Drive, Retro...)</span>
         </button>
 
-        <button class="car-up-next" id="car-up-next" type="button">
-            <span class="car-up-next-label">UP NEXT</span>
-            <span class="car-up-next-title" id="car-up-next-title">—</span>
-            <i data-lucide="chevron-right"></i>
-        </button>
+        <div class="car-up-next-row">
+            <button class="car-up-next" id="car-up-next" type="button">
+                <span class="car-up-next-label" id="car-up-next-label">UP NEXT</span>
+                <span class="car-up-next-title" id="car-up-next-title">—</span>
+                <i data-lucide="chevron-right"></i>
+            </button>
+            <button class="car-queue-btn" id="car-queue-btn" type="button" title="View Playing List">
+                <i data-lucide="list-music"></i>
+                <span id="car-queue-count">0</span>
+            </button>
+        </div>
 
         <div class="car-mode-secondary">
             <button class="car-sec-btn" id="car-shuffle">
@@ -473,8 +479,19 @@
                 <span id="car-dim-label">Dim Off</span>
             </button>
         </div>
+
+        <!-- Driving Mode Filtered Songs / Queue Drawer -->
+        <div class="car-queue-drawer" id="car-queue-drawer">
+            <div class="car-queue-drawer-header">
+                <span id="car-queue-drawer-title">Playing Queue</span>
+                <button class="car-queue-close" id="car-queue-close" type="button" aria-label="Close Queue">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+            <div class="car-queue-drawer-list" id="car-queue-drawer-list"></div>
+        </div>
     </div>
 
-    <script src="script.js?v=13"></script>
+    <script src="script.js?v=14"></script>
 </body>
 </html>

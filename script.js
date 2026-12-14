@@ -1377,37 +1377,70 @@ async function prefetchUpcomingTracks(startIdx, lookahead = 2) {
 
 // --- Playback Logic ---
 
-function playSong(songId) {
+function hasSafeNativeMediaBridge() {
+    // Only call native claimBluetoothFocus / updatePlayback on APK v2.3+ (which exposes getAppVersion
+    // and does NOT call AudioManager.requestAudioFocus() that steals focus from WebView <audio>).
+    return !!(window.Tune4meNative && typeof window.Tune4meNative.getAppVersion === 'function');
+}
+
+function attemptAudioPlay(song, retriedWithoutCors = false) {
+    if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+    }
+    const playPromise = audio.play();
+    if (!playPromise || typeof playPromise.then !== 'function') return;
+
+    playPromise.then(() => {
+        if (isVisualizerEnabled && !isDrivingMode && !audioCtx) initVisualizer();
+        else startVisualizerLoop();
+    }).catch(e => {
+        console.error("Playback failed:", e);
+        // Retry once without crossOrigin in case WebView/CORS rejected the media response
+        if (!retriedWithoutCors && song && song.url && audio.hasAttribute('crossorigin')) {
+            audio.removeAttribute('crossorigin');
+            audio.src = song.url;
+            audio.load();
+            attemptAudioPlay(song, true);
+            return;
+        }
+        updatePlayIcons('play');
+        updateBufferStatusUI(
+            e && e.name === 'NotAllowedError' ? 'Tap Play to start' : 'Tap Play to retry',
+            'offline'
+        );
+    });
+}
+
+function playSong(songId, forcePlay = false) {
     const songIndex = currentPlaylist.findIndex(s => s.id === songId);
     if(songIndex === -1) return;
     
     const song = currentPlaylist[songIndex];
 
-    if(currentSongId === songId) {
+    if(currentSongId === songId && !forcePlay) {
         togglePlayPause();
         return;
     }
 
+    const isSameTrack = (currentSongId === songId);
     currentIndex = songIndex;
     currentSongId = songId;
 
     // Set src and call audio.play() synchronously inside user gesture so Android/mobile never blocks playback.
-    // sw.js automatically serves buffered/offline tracks from tuneit-drive-buffer & tuneit-offline-songs!
-    if (activeBlobUrl) { URL.revokeObjectURL(activeBlobUrl); activeBlobUrl = null; }
-    audio.src = song.url;
+    // sw.js serves buffered/offline tracks with proper HTTP 206 Partial Content Range headers!
+    if (!isSameTrack || !audio.src || audio.error || audio.networkState === 3) {
+        if (activeBlobUrl) { URL.revokeObjectURL(activeBlobUrl); activeBlobUrl = null; }
+        audio.src = song.url;
+        audio.load();
+    }
 
     if (bufferedUrlsSet.has(song.url)) {
         updateBufferStatusUI(navigator.onLine ? 'Playing from Buffer' : 'Offline • Playing Buffer', navigator.onLine ? 'ready' : 'offline');
-    }
-    
-    if(audioCtx && audioCtx.state === 'suspended') {
-        audioCtx.resume();
+    } else {
+        updateBufferStatusUI('Loading track...', 'buffering');
     }
 
-    audio.play().then(() => {
-        if(isVisualizerEnabled && !isDrivingMode && !audioCtx) initVisualizer();
-        else startVisualizerLoop();
-    }).catch(e => console.error("Playback failed:", e));
+    attemptAudioPlay(song);
     
     bottomTitle.textContent = song.title;
     bottomArtist.textContent = song.artist;
@@ -1430,21 +1463,22 @@ function playSong(songId) {
 
 function togglePlayPause() {
     if(!currentSongId && currentPlaylist.length > 0) {
-        playSong(currentPlaylist[0].id);
+        playSong(currentPlaylist[0].id, true);
         return;
     } else if(!currentSongId && allSongs.length > 0) {
         currentPlaylist = allSongs;
-        playSong(currentPlaylist[0].id);
+        playSong(currentPlaylist[0].id, true);
         return;
     }
     if(!currentSongId) return;
 
     if (audio.paused) {
-        if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-        audio.play().then(() => {
-             if(isVisualizerEnabled && !isDrivingMode && !audioCtx) initVisualizer();
-             else startVisualizerLoop();
-        }).catch(e => console.error("Playback failed:", e));
+        const song = currentPlaylist.find(s => s.id === currentSongId) || allSongs.find(s => s.id === currentSongId);
+        if (song && (!audio.src || audio.error || audio.networkState === 3)) {
+            audio.src = song.url;
+            audio.load();
+        }
+        attemptAudioPlay(song);
     } else {
         audio.pause();
     }
@@ -1454,14 +1488,14 @@ function playNext() {
     if(currentPlaylist.length === 0) return;
     if(isShuffle) {
         let nextIdx = Math.floor(Math.random() * currentPlaylist.length);
-        playSong(currentPlaylist[nextIdx].id);
+        playSong(currentPlaylist[nextIdx].id, true);
     } else {
         let nextIdx = currentIndex + 1;
         if(nextIdx >= currentPlaylist.length) {
             if(repeatMode === 1) nextIdx = 0; 
             else return; 
         }
-        playSong(currentPlaylist[nextIdx].id);
+        playSong(currentPlaylist[nextIdx].id, true);
     }
 }
 
@@ -1475,14 +1509,14 @@ function playPrev() {
             if(repeatMode === 1) prevIdx = currentPlaylist.length - 1;
             else prevIdx = 0;
         }
-        playSong(currentPlaylist[prevIdx].id);
+        playSong(currentPlaylist[prevIdx].id, true);
     }
 }
 
 function syncNativeMediaSession(songOverride) {
     const song = songOverride || allSongs.find(s => s.id === currentSongId);
     if (!song) return;
-    if (window.Tune4meNative && typeof window.Tune4meNative.updatePlayback === 'function') {
+    if (hasSafeNativeMediaBridge() && typeof window.Tune4meNative.updatePlayback === 'function') {
         try {
             const durMs = (audio.duration && !isNaN(audio.duration)) ? Math.round(audio.duration * 1000) : 0;
             const posMs = (audio.currentTime && !isNaN(audio.currentTime)) ? Math.round(audio.currentTime * 1000) : 0;
@@ -2040,17 +2074,22 @@ if (carModeOverlay) {
     }, { passive: true });
 }
 
+let activeCarQueueTitle = 'Playing Queue';
+
 function startDriveVibePlaylist(vibeKey) {
     const matching = allSongs.filter(s => songMatchesVibe(s, vibeKey));
     if (matching.length === 0) return;
     activeDriveVibe = vibeKey;
+    activeCarQueueTitle = `${vibeKey} (${matching.length} songs)`;
     currentPlaylist = matching;
     if (carVibeStrip) {
         carVibeStrip.querySelectorAll('.car-vibe-pill').forEach(p => {
             p.classList.toggle('active', p.dataset.vibe === vibeKey);
         });
     }
-    playSong(matching[0].id);
+    const qBtn = document.getElementById('car-queue-btn');
+    if (qBtn) qBtn.classList.remove('has-filter');
+    playSong(matching[0].id, true);
 }
 
 function openCarMode() {
@@ -2061,8 +2100,8 @@ function openCarMode() {
     carModeOverlay.classList.add('active');
     if (fullPlayerOverlay) fullPlayerOverlay.classList.remove('open');
 
-    // Claim native Android Bluetooth AudioFocus so car controls operate Tune4me instead of Spotify
-    if (window.Tune4meNative && typeof window.Tune4meNative.claimBluetoothFocus === 'function') {
+    // Claim native Android Bluetooth MediaSession (only on fixed APK v2.3+ without requestAudioFocus)
+    if (hasSafeNativeMediaBridge() && typeof window.Tune4meNative.claimBluetoothFocus === 'function') {
         try { window.Tune4meNative.claimBluetoothFocus(); } catch (e) {}
     }
 
@@ -2080,6 +2119,7 @@ function openCarMode() {
 
 function closeCarMode() {
     isDrivingMode = false;
+    closeCarQueueDrawer();
     document.body.classList.remove('driving-mode');
     if (carModeOverlay) carModeOverlay.classList.remove('active');
     setWakeLock(false);
@@ -2087,8 +2127,82 @@ function closeCarMode() {
 }
 
 const carUpNextBtn = document.getElementById('car-up-next');
+const carUpNextLabel = document.getElementById('car-up-next-label');
 const carUpNextTitle = document.getElementById('car-up-next-title');
 const carLikeBtn = document.getElementById('car-like');
+const carQueueBtn = document.getElementById('car-queue-btn');
+const carQueueCount = document.getElementById('car-queue-count');
+const carQueueDrawer = document.getElementById('car-queue-drawer');
+const carQueueDrawerTitle = document.getElementById('car-queue-drawer-title');
+const carQueueDrawerList = document.getElementById('car-queue-drawer-list');
+const carQueueCloseBtn = document.getElementById('car-queue-close');
+
+function renderCarQueueDrawer() {
+    if (!carQueueDrawerList) return;
+    if (carQueueDrawerTitle) {
+        carQueueDrawerTitle.textContent = activeCarQueueTitle || `Playing Queue (${currentPlaylist.length})`;
+    }
+    carQueueDrawerList.innerHTML = '';
+    if (!currentPlaylist || currentPlaylist.length === 0) {
+        carQueueDrawerList.innerHTML = '<div style="color:#94a3b8;text-align:center;padding:24px;">No songs in queue</div>';
+        return;
+    }
+    currentPlaylist.forEach((song, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `car-queue-item ${song.id === currentSongId ? 'active' : ''}`;
+        const sub = song.movie && song.movie !== 'Unknown Movie'
+            ? `${song.movie} • ${song.artist}`
+            : (song.artist || '');
+        btn.innerHTML = `
+            <img src="${song.thumbnail || 'assets/album_art.png'}" alt="" onerror="this.src='https://cdn-icons-png.flaticon.com/512/26/26437.png'">
+            <div class="car-queue-item-info">
+                <div class="car-queue-item-title">${idx + 1}. ${song.title}</div>
+                <div class="car-queue-item-sub">${sub}</div>
+            </div>
+        `;
+        btn.addEventListener('click', () => {
+            playSong(song.id, true);
+            closeCarQueueDrawer();
+        });
+        carQueueDrawerList.appendChild(btn);
+    });
+}
+
+function openCarQueueDrawer() {
+    if (!carQueueDrawer) return;
+    renderCarQueueDrawer();
+    carQueueDrawer.classList.add('open');
+    lucide.createIcons({ root: carQueueDrawer });
+}
+
+function closeCarQueueDrawer() {
+    if (carQueueDrawer) carQueueDrawer.classList.remove('open');
+}
+
+function renderVoiceResultsView(queryLabel, matches) {
+    if (!dynamicContent || !matches || matches.length === 0) return;
+    clearActiveNav();
+    dynamicContent.innerHTML = '';
+    const viewHeader = document.createElement('div');
+    viewHeader.className = 'view-header';
+    viewHeader.innerHTML = `
+        <div>
+            <h1>Voice Results: "${queryLabel}"</h1>
+            <p class="library-subtitle">${matches.length} matching ${matches.length === 1 ? 'song' : 'songs'}</p>
+        </div>
+        <button class="play-all-btn primary" id="global-play-voice">
+            <i data-lucide="play-circle"></i> Play All
+        </button>
+    `;
+    dynamicContent.appendChild(viewHeader);
+    document.getElementById('global-play-voice').addEventListener('click', () => {
+        currentPlaylist = matches;
+        playSong(matches[0].id, true);
+    });
+    dynamicContent.appendChild(createSection('', matches, matches));
+    lucide.createIcons({ root: viewHeader });
+}
 
 function updateCarModeUI() {
     if (!carModeOverlay || !carModeOverlay.classList.contains('active')) return;
@@ -2102,7 +2216,13 @@ function updateCarModeUI() {
         if (carArt) carArt.src = song.thumbnail || 'assets/album_art.png';
     }
 
-    // Update "Up Next" bar
+    // Update "Up Next" bar & Queue count badge
+    if (carQueueCount) carQueueCount.textContent = String(currentPlaylist.length || 0);
+    if (carUpNextLabel) {
+        carUpNextLabel.textContent = (currentPlaylist.length > 0 && currentIndex >= 0)
+            ? `NEXT (${currentIndex + 1}/${currentPlaylist.length})`
+            : 'UP NEXT';
+    }
     if (carUpNextTitle && currentPlaylist.length > 1 && currentIndex >= 0) {
         const nextSong = currentPlaylist[(currentIndex + 1) % currentPlaylist.length];
         carUpNextTitle.textContent = nextSong
@@ -2110,6 +2230,10 @@ function updateCarModeUI() {
             : '—';
     } else if (carUpNextTitle) {
         carUpNextTitle.textContent = '—';
+    }
+
+    if (carQueueDrawer && carQueueDrawer.classList.contains('open')) {
+        renderCarQueueDrawer();
     }
 
     // Update Like button in Driving Mode
@@ -2135,6 +2259,8 @@ if (navDrivingMode) navDrivingMode.addEventListener('click', (e) => { e.preventD
 if (fpCarModeBtn) fpCarModeBtn.addEventListener('click', openCarMode);
 if (carModeExitBtn) carModeExitBtn.addEventListener('click', closeCarMode);
 if (carUpNextBtn) carUpNextBtn.addEventListener('click', playNext);
+if (carQueueBtn) carQueueBtn.addEventListener('click', openCarQueueDrawer);
+if (carQueueCloseBtn) carQueueCloseBtn.addEventListener('click', closeCarQueueDrawer);
 if (carLikeBtn) carLikeBtn.addEventListener('click', () => {
     if (currentSongId) {
         toggleLike(currentSongId);
@@ -2147,7 +2273,7 @@ if (carModeOverlay) {
     let swipeStartX = 0;
     let swipeStartY = 0;
     carModeOverlay.addEventListener('touchstart', (e) => {
-        if (e.target.closest('#car-vibe-strip') || e.target.closest('#car-progress-bg')) {
+        if (e.target.closest('#car-vibe-strip') || e.target.closest('#car-progress-bg') || e.target.closest('#car-queue-drawer')) {
             swipeStartX = 0;
             return;
         }
@@ -2486,9 +2612,16 @@ function handleVoiceCommand(rawText) {
         const matches = scored.map(x => x.song);
 
         if (matches.length > 0) {
-            currentPlaylist = matches;
-            playSong(matches[0].id);
             const displayQ = rawTokens.join(' ') || rawText;
+            currentPlaylist = matches;
+            activeDriveVibe = null;
+            activeCarQueueTitle = `"${displayQ}" (${matches.length} ${matches.length === 1 ? 'song' : 'songs'})`;
+            if (carVibeStrip) {
+                carVibeStrip.querySelectorAll('.car-vibe-pill').forEach(p => p.classList.remove('active'));
+            }
+            if (carQueueBtn) carQueueBtn.classList.add('has-filter');
+            renderVoiceResultsView(displayQ, matches);
+            playSong(matches[0].id, true);
             setVoiceBanner(`✓ Playing "${displayQ}" (${matches.length} ${matches.length === 1 ? 'song' : 'songs'})`, false);
         } else {
             setVoiceBanner(`No match for "${rawText}"`, false);

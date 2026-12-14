@@ -197,6 +197,11 @@ public class MainActivity extends BridgeActivity {
 
     public class Tune4meNativeBridge {
         @JavascriptInterface
+        public String getAppVersion() {
+            return "2.3";
+        }
+
+        @JavascriptInterface
         public void claimBluetoothFocus() {
             runOnUiThread(() -> {
                 if (mediaSession != null) {
