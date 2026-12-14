@@ -1708,6 +1708,10 @@ audio.addEventListener('play', () => {
     updatePlayIcons('pause');
     startVisualizerLoop();
     syncNativeMediaSession();
+    // On APK v2.4, stop background SpeechRecognizer while music plays so it doesn't stutter audio
+    if (isHandsFreeActive && window.Tune4meNative && typeof window.Tune4meNative.getAppVersion === 'function' && window.Tune4meNative.getAppVersion() === '2.4') {
+        setHandsFreeMode(false);
+    }
 });
 
 audio.addEventListener('pause', () => {
@@ -2676,8 +2680,12 @@ function handleVoiceCommand(rawText) {
     } else if (/\b(pause|stop)\b/.test(text)) {
         if (!audio.paused) audio.pause();
         setVoiceBanner(`✓ Paused`, false);
-    } else if (/^(play|resume)$/.test(text)) {
-        if (audio.paused) togglePlayPause();
+    } else if (/^(play|resume|start)(\s+(music|song|songs|audio|playback|my\s+music))?$/.test(text)) {
+        if (!currentSongId && allSongs.length > 0) {
+            startDriveVibePlaylist(getTimeOfDayDriveVibe());
+        } else if (audio.paused) {
+            togglePlayPause();
+        }
         setVoiceBanner(`✓ Playing`, false);
     } else if (/\b(morning)\b/.test(text)) {
         startDriveVibePlaylist('Morning Drive');

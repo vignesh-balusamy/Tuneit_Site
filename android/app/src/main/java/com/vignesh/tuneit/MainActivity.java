@@ -47,6 +47,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     private SpeechRecognizer wakeRecognizer;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private boolean handsFreeEnabled = false;
+    private boolean isMusicPlaying = false;
     private boolean isWakeListening = false;
     private boolean awaitingFollowupCommand = false;
     private long followupExpireAt = 0L;
@@ -201,9 +202,9 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                     @Override
                     public void onError(int error) {
                         isWakeListening = false;
-                        if (handsFreeEnabled) {
+                        if (handsFreeEnabled && !isMusicPlaying) {
                             // Gentle backoff so we never spin CPU or heat the phone
-                            long delay = (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) ? 1200 : 500;
+                            long delay = (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) ? 1400 : 700;
                             scheduleWakeListen(delay);
                         }
                     }
@@ -217,8 +218,8 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                         if (matches != null && !matches.isEmpty()) {
                             handleWakePhrase(matches);
                         }
-                        if (handsFreeEnabled) {
-                            scheduleWakeListen(450);
+                        if (handsFreeEnabled && !isMusicPlaying) {
+                            scheduleWakeListen(600);
                         }
                     }
 
@@ -226,12 +227,18 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                     @Override public void onEvent(int eventType, Bundle params) {}
                 });
             }
-            beginSingleWakeListen();
+            if (!isMusicPlaying) {
+                beginSingleWakeListen();
+            }
         });
     }
 
     private void beginSingleWakeListen() {
-        if (!handsFreeEnabled || wakeRecognizer == null || isWakeListening) return;
+        // CRITICAL: Never start Android SpeechRecognizer while music is playing!
+        // SpeechRecognizer requests transient audio focus, which pauses WebView <audio>
+        // and creates a play-stop-play-stop loop. While music plays, Air Wave gesture
+        // triggers voice commands cleanly without ever interrupting playback.
+        if (!handsFreeEnabled || isMusicPlaying || wakeRecognizer == null || isWakeListening) return;
         try {
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
@@ -242,20 +249,31 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
             wakeRecognizer.startListening(intent);
         } catch (Exception e) {
             isWakeListening = false;
-            if (handsFreeEnabled) scheduleWakeListen(1500);
+            if (handsFreeEnabled && !isMusicPlaying) scheduleWakeListen(1500);
         }
     }
 
     private void scheduleWakeListen(long delayMs) {
         mainHandler.removeCallbacks(wakeRestartRunnable);
-        mainHandler.postDelayed(wakeRestartRunnable, delayMs);
+        if (handsFreeEnabled && !isMusicPlaying) {
+            mainHandler.postDelayed(wakeRestartRunnable, delayMs);
+        }
     }
 
     private final Runnable wakeRestartRunnable = () -> {
-        if (handsFreeEnabled) {
+        if (handsFreeEnabled && !isMusicPlaying) {
             beginSingleWakeListen();
         }
     };
+
+    private void pauseWakeRecognizerForMusic() {
+        isWakeListening = false;
+        awaitingFollowupCommand = false;
+        mainHandler.removeCallbacks(wakeRestartRunnable);
+        if (wakeRecognizer != null) {
+            try { wakeRecognizer.cancel(); } catch (Exception ignored) {}
+        }
+    }
 
     private void stopWakeListenerLoop() {
         runOnUiThread(() -> {
@@ -500,7 +518,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     public class Tune4meNativeBridge {
         @JavascriptInterface
         public String getAppVersion() {
-            return "2.4";
+            return "2.5";
         }
 
         @JavascriptInterface
@@ -603,7 +621,9 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                     audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO);
                 } else {
                     startWakeListenerLoop();
-                    dispatchHandsFreeStatus(true, "Say \"Hey Tune\" anytime");
+                    dispatchHandsFreeStatus(true, isMusicPlaying
+                            ? "Hey Tune Ready (Wave hand to speak while playing)"
+                            : "Say \"Hey Tune\" anytime");
                 }
             });
         }
@@ -616,11 +636,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         @JavascriptInterface
         public void startVoiceCommand() {
             runOnUiThread(() -> {
-                // Pause background wake loop briefly while one-shot recognizer UI runs
-                if (wakeRecognizer != null && isWakeListening) {
-                    try { wakeRecognizer.cancel(); } catch (Exception ignored) {}
-                    isWakeListening = false;
-                }
+                pauseWakeRecognizerForMusic();
                 try {
                     Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                     intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
@@ -636,6 +652,15 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         @JavascriptInterface
         public void updatePlayback(final String title, final String artist, final String album, final boolean playing, final long durationMs, final long positionMs) {
             runOnUiThread(() -> {
+                isMusicPlaying = playing;
+                if (playing) {
+                    // Immediately stop background SpeechRecognizer so it never steals audio focus
+                    pauseWakeRecognizerForMusic();
+                } else if (handsFreeEnabled) {
+                    // Music is paused — safely resume listening for "Hey Tune"
+                    scheduleWakeListen(900);
+                }
+
                 if (mediaSession == null) return;
                 if (playing && !mediaSession.isActive()) {
                     mediaSession.setActive(true);
