@@ -1,14 +1,9 @@
 package com.vignesh.tuneit;
 
-import android.content.Context;
 import android.content.Intent;
-import android.media.AudioAttributes;
-import android.media.AudioFocusRequest;
-import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.speech.RecognizerIntent;
@@ -30,9 +25,6 @@ import java.util.Locale;
 
 public class MainActivity extends BridgeActivity {
     private MediaSession mediaSession;
-    private AudioManager audioManager;
-    private AudioFocusRequest audioFocusRequest;
-    private boolean hasAudioFocus = false;
     private ActivityResultLauncher<Intent> voiceLauncher;
 
     private static final long SUPPORTED_ACTIONS =
@@ -42,25 +34,6 @@ public class MainActivity extends BridgeActivity {
             PlaybackState.ACTION_SKIP_TO_NEXT |
             PlaybackState.ACTION_SKIP_TO_PREVIOUS |
             PlaybackState.ACTION_STOP;
-
-    private final AudioManager.OnAudioFocusChangeListener focusChangeListener = focusChange -> {
-        switch (focusChange) {
-            case AudioManager.AUDIOFOCUS_LOSS:
-                hasAudioFocus = false;
-                dispatchToWeb("pause");
-                break;
-            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
-                dispatchToWeb("pause");
-                break;
-            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
-                dispatchToWeb("duck");
-                break;
-            case AudioManager.AUDIOFOCUS_GAIN:
-                hasAudioFocus = true;
-                dispatchToWeb("unduck");
-                break;
-        }
-    };
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -80,7 +53,6 @@ public class MainActivity extends BridgeActivity {
                 }
         );
 
-        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         setupNativeMediaSession();
 
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
@@ -92,6 +64,10 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void setupNativeMediaSession() {
+        // NOTE: Do NOT call AudioManager.requestAudioFocus() here — Chromium WebView manages
+        // audio focus internally for <audio>. Requesting focus separately from MainActivity
+        // causes Android to send AUDIOFOCUS_LOSS to WebView and immediately pause playback!
+        // Keeping MediaSession active with STATE_PLAYING claims Bluetooth AVRCP controls cleanly.
         mediaSession = new MediaSession(this, "Tune4meMediaSession");
         mediaSession.setFlags(
                 MediaSession.FLAG_HANDLES_MEDIA_BUTTONS |
@@ -101,7 +77,6 @@ public class MainActivity extends BridgeActivity {
         mediaSession.setCallback(new MediaSession.Callback() {
             @Override
             public void onPlay() {
-                requestAudioFocus();
                 dispatchToWeb("play");
             }
 
@@ -112,13 +87,11 @@ public class MainActivity extends BridgeActivity {
 
             @Override
             public void onSkipToNext() {
-                requestAudioFocus();
                 dispatchToWeb("next");
             }
 
             @Override
             public void onSkipToPrevious() {
-                requestAudioFocus();
                 dispatchToWeb("prev");
             }
 
@@ -134,22 +107,18 @@ public class MainActivity extends BridgeActivity {
                     if (event != null && event.getAction() == KeyEvent.ACTION_DOWN) {
                         int keyCode = event.getKeyCode();
                         if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY) {
-                            requestAudioFocus();
                             dispatchToWeb("play");
                             return true;
                         } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE) {
                             dispatchToWeb("pause");
                             return true;
                         } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || keyCode == KeyEvent.KEYCODE_HEADSETHOOK) {
-                            requestAudioFocus();
                             dispatchToWeb("toggle");
                             return true;
                         } else if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) {
-                            requestAudioFocus();
                             dispatchToWeb("next");
                             return true;
                         } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
-                            requestAudioFocus();
                             dispatchToWeb("prev");
                             return true;
                         }
@@ -165,35 +134,6 @@ public class MainActivity extends BridgeActivity {
                 .build();
         mediaSession.setPlaybackState(initialState);
         mediaSession.setActive(true);
-    }
-
-    private void requestAudioFocus() {
-        if (audioManager == null) return;
-        int result;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (audioFocusRequest == null) {
-                AudioAttributes attrs = new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build();
-                audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                        .setAudioAttributes(attrs)
-                        .setAcceptsDelayedFocusGain(true)
-                        .setOnAudioFocusChangeListener(focusChangeListener)
-                        .build();
-            }
-            result = audioManager.requestAudioFocus(audioFocusRequest);
-        } else {
-            result = audioManager.requestAudioFocus(
-                    focusChangeListener,
-                    AudioManager.STREAM_MUSIC,
-                    AudioManager.AUDIOFOCUS_GAIN
-            );
-        }
-        hasAudioFocus = (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED);
-        if (mediaSession != null && !mediaSession.isActive()) {
-            mediaSession.setActive(true);
-        }
     }
 
     private void dispatchToWeb(final String action) {
@@ -252,13 +192,6 @@ public class MainActivity extends BridgeActivity {
             mediaSession.release();
             mediaSession = null;
         }
-        if (audioManager != null && hasAudioFocus) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioFocusRequest != null) {
-                audioManager.abandonAudioFocusRequest(audioFocusRequest);
-            } else {
-                audioManager.abandonAudioFocus(focusChangeListener);
-            }
-        }
         super.onDestroy();
     }
 
@@ -266,21 +199,19 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void claimBluetoothFocus() {
             runOnUiThread(() -> {
-                requestAudioFocus();
                 if (mediaSession != null) {
                     mediaSession.setActive(true);
                 }
             });
         }
 
-        // Keep screen on in low-power dimmed mode (off by default so screen sleeps normally)
         @JavascriptInterface
         public void setDrivingDimMode(final boolean enable) {
             runOnUiThread(() -> {
                 WindowManager.LayoutParams lp = getWindow().getAttributes();
                 if (enable) {
                     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    lp.screenBrightness = 0.08f; // Ultra-low 8% brightness for battery & night driving
+                    lp.screenBrightness = 0.08f;
                 } else {
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
@@ -289,7 +220,6 @@ public class MainActivity extends BridgeActivity {
             });
         }
 
-        // Launch Android native voice recognizer (works offline/online, no extra permissions needed)
         @JavascriptInterface
         public void startVoiceCommand() {
             runOnUiThread(() -> {
@@ -309,11 +239,8 @@ public class MainActivity extends BridgeActivity {
         public void updatePlayback(final String title, final String artist, final String album, final boolean playing, final long durationMs, final long positionMs) {
             runOnUiThread(() -> {
                 if (mediaSession == null) return;
-                if (playing) {
-                    requestAudioFocus();
-                    if (!mediaSession.isActive()) {
-                        mediaSession.setActive(true);
-                    }
+                if (playing && !mediaSession.isActive()) {
+                    mediaSession.setActive(true);
                 }
 
                 MediaMetadata.Builder meta = new MediaMetadata.Builder()

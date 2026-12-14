@@ -1377,7 +1377,7 @@ async function prefetchUpcomingTracks(startIdx, lookahead = 2) {
 
 // --- Playback Logic ---
 
-async function playSong(songId) {
+function playSong(songId) {
     const songIndex = currentPlaylist.findIndex(s => s.id === songId);
     if(songIndex === -1) return;
     
@@ -1391,14 +1391,13 @@ async function playSong(songId) {
     currentIndex = songIndex;
     currentSongId = songId;
 
-    // Prefer locally buffered/offline audio blob so playback is instant & immune to network drops
-    const cachedBlobUrl = await getCachedAudioBlobUrl(song.url);
-    if (cachedBlobUrl) {
-        audio.src = cachedBlobUrl;
+    // Set src and call audio.play() synchronously inside user gesture so Android/mobile never blocks playback.
+    // sw.js automatically serves buffered/offline tracks from tuneit-drive-buffer & tuneit-offline-songs!
+    if (activeBlobUrl) { URL.revokeObjectURL(activeBlobUrl); activeBlobUrl = null; }
+    audio.src = song.url;
+
+    if (bufferedUrlsSet.has(song.url)) {
         updateBufferStatusUI(navigator.onLine ? 'Playing from Buffer' : 'Offline • Playing Buffer', navigator.onLine ? 'ready' : 'offline');
-    } else {
-        if (activeBlobUrl) { URL.revokeObjectURL(activeBlobUrl); activeBlobUrl = null; }
-        audio.src = song.url;
     }
     
     if(audioCtx && audioCtx.state === 'suspended') {
