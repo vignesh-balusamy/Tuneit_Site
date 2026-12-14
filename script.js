@@ -2621,6 +2621,9 @@ function speakVoiceAck(bannerMsg) {
             spoken = dest
                 ? `Night drive-ku main highway choose pannunga, interior shortcut avoid pannunga. ${dest}-ku main route and traffic Google Maps-la kaamikkiren, safe-aa drive pannunga`
                 : 'Night drive-ku main highway choose pannunga, unlit interior shortcut avoid pannunga. High beam careful-aa use pannunga, safe-aa drive pannunga';
+        } else if (low.startsWith('distance:')) {
+            const dest = clean.replace(/^distance:\s*/i, '').trim();
+            spoken = `Seri, ${dest} evalo dhooram-nu Google Maps-la kaamikkiren`;
         } else if (low.startsWith('altroute:')) {
             const dest = clean.replace(/^altroute:\s*/i, '').trim();
             spoken = `Seri, ${dest}-ku vera vazhi and shortcut kaamikkiren`;
@@ -2658,6 +2661,9 @@ function speakVoiceAck(bannerMsg) {
             spoken = dest
                 ? `For night driving, stick to well-lit main highways and avoid rural shortcuts. Showing live route and traffic to ${dest} on Google Maps. Drive safe!`
                 : 'For night driving, stick to well-lit main highways, avoid unlit rural shortcuts, and keep your speed steady. Drive safe!';
+        } else if (low.startsWith('distance:')) {
+            const dest = clean.replace(/^distance:\s*/i, '').trim();
+            spoken = `Checking how far ${dest} is on Google Maps`;
         } else if (low.startsWith('altroute:')) {
             const dest = clean.replace(/^altroute:\s*/i, '').trim();
             spoken = `Showing alternate routes and shortcuts to ${dest}`;
@@ -2767,28 +2773,30 @@ let lastNavDestination = localStorage.getItem('tuneit_last_nav_dest') || '';
 
 function parseMapVoiceCommand(text) {
     const isAltRoute = /\b(short\s*cut|shortcut|alternate\s*route|other\s*route|another\s*route|better\s*road|good\s*road|nalla\s*road|vera\s*vazhi|veru\s*vazhi|vera\s*road|veru\s*ethanchum|veru\s*ethachum|vera\s*ethachum|traffic)\b/.test(text);
-    const isMapIntent = isAltRoute || /\b(map|maps|google\s*map|google\s*maps|mep|navigate|navigation|directions?|route|vazhi|vali|way\s*to|take\s*me\s*to|go\s*to|drive\s*to|nearest|nearby|pakathula|pakkathula|pakkaththula)\b/.test(text);
+    const isDistance = /\b(evalo\s*dhooram|evalo\s*thooram|evlo\s*dhooram|evlo\s*thooram|evvalavu\s*thooram|dhooram|thooram|how\s*far|distance|eta|how\s*long)\b/.test(text);
+    const isPoi = /\b(petrol\s*pump|petrol\s*bunk|fuel\s*station|gas\s*station|ev\s*charger|charging\s*station|hospital|pharmacy|medical|restaurant|hotel|tea\s*kadai|tea\s*shop|coffee\s*shop|toll\s*plaza|toll|atm|mechanic|puncture\s*shop|restroom|toilet)\b/.test(text);
+    const isMapIntent = isAltRoute || isDistance || isPoi || /\b(map|maps|google\s*map|google\s*maps|mep|navigate|navigation|directions?|route|vazhi|vali|way\s*to|take\s*me\s*to|go\s*to|drive\s*to|nearest|nearby|pakathula|pakkathula|pakkaththula)\b/.test(text);
     if (!isMapIntent) return null;
 
-    const isNearby = !isAltRoute && /\b(nearest|nearby|near\s*me|pakathula|pakkathula|pakkaththula)\b/.test(text);
+    const isNearby = !isAltRoute && (isPoi || /\b(nearest|nearby|near\s*me|pakathula|pakkathula|pakkaththula)\b/.test(text));
 
     // Strip English, Tanglish & Tamil navigation wrapper phrases to isolate the destination cleanly
     let dest = text
         .replace(/\b(from\s+here|here\s+to|ingirundhu|ingiurunthu|ingirunthu|ingkirunthu|inkirunthu|inga\s*irundhu|inga\s*irunthu|starting\s+from\s+here)\b/g, ' ')
-        .replace(/\b(open|show|start|give|find|search|please|me|the|a|an|for|to|in|on|is|there|any|other|another|better|good|alternate)\b/g, ' ')
+        .replace(/\b(open|show|start|give|find|search|please|me|the|a|an|for|to|in|on|is|are|there|any|other|another|better|good|alternate|how|far|long|distance|eta)\b/g, ' ')
         .replace(/\b(google\s*maps?|maps?|mep|navigation|navigate|directions?|route|routes|road|roads|short\s*cut|shortcut|traffic|way|take|go|drive)\b/g, ' ')
         .replace(/\b(nearest|nearby|near|pakathula|pakkathula|pakkaththula)\b/g, ' ')
-        .replace(/\b(kaami|kaamunga|kaattu|kaattunga|vazhi|vali|podu|potu|podunga|potunga|poganum|ponum|po|la|ku|kku|veru|vera|ethanchum|ethachum|edhavadhu|nalla|irukka|iruka|irukkaa)\b/g, ' ')
+        .replace(/\b(kaami|kaamunga|kaattu|kaattunga|vazhi|vali|podu|potu|podunga|potunga|poganum|ponum|po|la|ku|kku|veru|vera|ethanchum|ethachum|edhavadhu|nalla|irukka|iruka|irukkaa|innom|innum|evalo|evlo|evvalavu|dhooram|thooram|dhoram|irukku|engirukku|enga)\b/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
 
-    if ((!dest || dest.length < 2) && isAltRoute && lastNavDestination) {
-        return { destination: lastNavDestination, isNearby: false, isAltRoute: true };
+    if ((!dest || dest.length < 2) && (isAltRoute || isDistance) && lastNavDestination) {
+        return { destination: lastNavDestination, isNearby: false, isAltRoute, isDistance };
     }
     if (!dest || dest.length < 2) return null;
 
     const prettyDest = dest.replace(/\b\w/g, c => c.toUpperCase());
-    return { destination: prettyDest, isNearby, isAltRoute };
+    return { destination: prettyDest, isNearby, isAltRoute, isDistance };
 }
 
 function launchVoiceNavigation(destination, isNearby, isAltRoute = false) {
@@ -2823,7 +2831,7 @@ function handleVoiceCommand(rawText) {
     // Transliterate Tamil Unicode if present, while preserving English/Tanglish
     let text = tamilToLatin(originalText).trim().toLowerCase();
     // Detect if user spoke in Tamil or Tanglish so Tune4me replies in the matching language!
-    lastVoiceWasTamil = hasTamilScript || /\b(paattu|pattu|paatu|paadal|podu|potu|pannu|pannunga|satham|saththam|adutha|atuththa|munthaya|niruthu|niruththu|maathu|velicham|velissam|iruttu|pazhaya|pazhaiya|kuthu|kuththu|kaalai|madhiyam|iravu|romba|kekala|theriyala|semma|veetukku|vendam|kammi|kurai|ethu|kootu|pidichirukku|moodu|ingirundhu|ingiurunthu|ingirunthu|kaami|vazhi|pakathula|pakkathula|intha|indha|irukka|ethanchum)\b/.test(text);
+    lastVoiceWasTamil = hasTamilScript || /\b(paattu|pattu|paatu|paadal|podu|potu|pannu|pannunga|satham|saththam|adutha|atuththa|munthaya|niruthu|niruththu|maathu|velicham|velissam|iruttu|pazhaya|pazhaiya|kuthu|kuththu|kaalai|madhiyam|iravu|romba|kekala|theriyala|semma|veetukku|vendam|kammi|kurai|ethu|kootu|pidichirukku|moodu|ingirundhu|ingiurunthu|ingirunthu|kaami|vazhi|pakathula|pakkathula|intha|indha|irukka|ethanchum|evalo|evlo|dhooram|thooram|innom|innum)\b/.test(text);
 
     // Strip wake-word prefixes (English, Tanglish & Tamil variants)
     text = text.replace(/^(hey|hay|he|ok|okay|hi|hello|a)\s+(tune4me|tune\s*for\s*me|tune\s*it|tune\s*me|tune|toon|june|tube|twin|soon|tume)\b[\s,]*/i, '')
@@ -2847,7 +2855,7 @@ function handleVoiceCommand(rawText) {
     // Check voice-commanded Google Maps navigation first (English, Tamil & Tanglish)
     const mapReq = parseMapVoiceCommand(text);
     if (mapReq) {
-        const prefix = mapReq.isAltRoute ? 'AltRoute' : 'Map';
+        const prefix = mapReq.isAltRoute ? 'AltRoute' : (mapReq.isDistance ? 'Distance' : 'Map');
         setVoiceBanner(`✓ ${prefix}: ${mapReq.destination}`, false);
         setTimeout(() => launchVoiceNavigation(mapReq.destination, mapReq.isNearby, mapReq.isAltRoute), 600);
         return;
