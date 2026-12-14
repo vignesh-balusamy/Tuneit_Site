@@ -11,7 +11,7 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#070e1c">
-    <link rel="stylesheet" href="style.css?v=14">
+    <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 
@@ -383,16 +383,25 @@
         </div>
     </div>
 
-    <!-- Driving Mode Overlay (Zero-Jump Car Cockpit + Voice + Dim Mode + Audio EQ) -->
-    <div class="car-mode-overlay" id="car-mode-overlay">
+    <!-- Driving Mode Overlay (Zero-Jump Car Cockpit + Hey Tune Voice + Wave Gestures + Themes) -->
+    <div class="car-mode-overlay theme-ocean" id="car-mode-overlay">
         <div class="car-mode-header">
             <button class="car-mode-exit" id="car-mode-exit">
                 <i data-lucide="chevron-left"></i>
                 <span>Exit</span>
             </button>
-            <div class="car-buffer-pill" id="car-buffer-status">
-                <i data-lucide="shield-check"></i>
-                <span>Buffer Ready</span>
+            <div class="car-header-actions">
+                <button class="car-handsfree-pill" id="car-handsfree-btn" type="button" title="Toggle hands-free Hey Tune wake word">
+                    <i data-lucide="radio"></i>
+                    <span id="car-handsfree-label">Hey Tune</span>
+                </button>
+                <button class="car-theme-btn" id="car-theme-btn" type="button" title="Switch Driving Colour Theme" aria-label="Switch Theme">
+                    <i data-lucide="palette"></i>
+                </button>
+                <div class="car-buffer-pill" id="car-buffer-status">
+                    <i data-lucide="shield-check"></i>
+                    <span>Ready</span>
+                </div>
             </div>
         </div>
 
@@ -412,7 +421,7 @@
             <div class="car-mode-info">
                 <div class="car-mode-title" id="car-title">Select a song</div>
                 <div class="car-mode-artist" id="car-artist">—</div>
-                <div class="car-swipe-hint">Swipe ◀ ▶ to change track</div>
+                <div class="car-swipe-hint">Wave: Voice • 2×Wave: Next • ◀▶ Track • ▲▼ Vol</div>
             </div>
         </div>
 
@@ -442,7 +451,7 @@
 
         <button class="car-voice-bar" id="car-voice-btn" type="button">
             <i data-lucide="mic"></i>
-            <span id="car-voice-label">Tap for Voice Command (Next, Night Drive, Retro...)</span>
+            <span id="car-voice-label">Say "Hey Tune" or Tap Mic (Vol, Mute, Brighten, Song...)</span>
         </button>
 
         <div class="car-up-next-row">
@@ -492,6 +501,6 @@
         </div>
     </div>
 
-    <script src="script.js?v=14"></script>
+    <script src="script.js?v=15"></script>
 </body>
 </html>

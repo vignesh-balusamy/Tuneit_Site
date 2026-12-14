@@ -2664,3 +2664,164 @@ body.driving-dim.dim-peek .car-mode-secondary .car-sec-btn {
     text-overflow: ellipsis;
 }
 
+/* ============================================
+   DRIVING MODE HEADER PILLS & 4 COLOUR THEMES
+   ============================================ */
+.car-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.car-handsfree-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(167, 139, 250, 0.45);
+    background: rgba(139, 92, 246, 0.18);
+    color: #ddd6fe;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.car-handsfree-pill i {
+    width: 13px;
+    height: 13px;
+}
+
+.car-handsfree-pill.active {
+    background: linear-gradient(135deg, #10b981, #059669);
+    border-color: #6ee7b7;
+    color: #022c22;
+    box-shadow: 0 0 14px rgba(16, 185, 129, 0.55);
+}
+
+.car-theme-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.08);
+    color: #f8fafc;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.car-theme-btn i {
+    width: 15px;
+    height: 15px;
+}
+
+/* Colour-coded secondary controls for instant glance recognition while driving */
+#car-like.liked {
+    background: rgba(244, 63, 94, 0.22) !important;
+    border-color: rgba(251, 113, 133, 0.65) !important;
+    color: #fda4af !important;
+}
+
+#car-eq.active {
+    background: rgba(20, 184, 166, 0.24) !important;
+    border-color: rgba(45, 212, 191, 0.65) !important;
+    color: #5eead4 !important;
+}
+
+#car-shuffle.active,
+#car-repeat.active {
+    background: rgba(56, 189, 248, 0.22) !important;
+    border-color: rgba(56, 189, 248, 0.6) !important;
+    color: #7dd3fc !important;
+}
+
+/* Theme 1: Ocean Cyan (Default — crisp contrast vs regular purple portal) */
+.car-mode-overlay.theme-ocean {
+    background: radial-gradient(circle at top center, #082f49 0%, #041322 52%, #020617 100%) !important;
+}
+.car-mode-overlay.theme-ocean .car-play-btn {
+    background: linear-gradient(135deg, #06b6d4, #0284c7) !important;
+    box-shadow: 0 10px 28px rgba(6, 182, 212, 0.45) !important;
+}
+.car-mode-overlay.theme-ocean .car-mode-progress-fill {
+    background: linear-gradient(90deg, #22d3ee, #38bdf8) !important;
+}
+.car-mode-overlay.theme-ocean .car-vibe-pill.active {
+    background: linear-gradient(135deg, #06b6d4, #0284c7) !important;
+    border-color: #67e8f9 !important;
+    color: #022c22 !important;
+}
+.car-mode-overlay.theme-ocean .car-now-card {
+    border-color: rgba(34, 211, 238, 0.28) !important;
+    background: rgba(8, 47, 73, 0.45) !important;
+}
+
+/* Theme 2: Amber Gold (Warm night-driving dashboard) */
+.car-mode-overlay.theme-amber {
+    background: radial-gradient(circle at top center, #451a03 0%, #1c0c02 52%, #090502 100%) !important;
+}
+.car-mode-overlay.theme-amber .car-play-btn {
+    background: linear-gradient(135deg, #f59e0b, #ea580c) !important;
+    box-shadow: 0 10px 28px rgba(245, 158, 11, 0.45) !important;
+}
+.car-mode-overlay.theme-amber .car-mode-progress-fill {
+    background: linear-gradient(90deg, #fbbf24, #f97316) !important;
+}
+.car-mode-overlay.theme-amber .car-vibe-pill.active {
+    background: linear-gradient(135deg, #f59e0b, #d97706) !important;
+    border-color: #fde68a !important;
+    color: #1c0c02 !important;
+}
+.car-mode-overlay.theme-amber .car-now-card {
+    border-color: rgba(251, 191, 36, 0.3) !important;
+    background: rgba(69, 26, 3, 0.45) !important;
+}
+
+/* Theme 3: Emerald Cruise (Calm forest green night cockpit) */
+.car-mode-overlay.theme-emerald {
+    background: radial-gradient(circle at top center, #064e3b 0%, #02221a 52%, #020b08 100%) !important;
+}
+.car-mode-overlay.theme-emerald .car-play-btn {
+    background: linear-gradient(135deg, #10b981, #059669) !important;
+    box-shadow: 0 10px 28px rgba(16, 185, 129, 0.45) !important;
+}
+.car-mode-overlay.theme-emerald .car-mode-progress-fill {
+    background: linear-gradient(90deg, #34d399, #10b981) !important;
+}
+.car-mode-overlay.theme-emerald .car-vibe-pill.active {
+    background: linear-gradient(135deg, #10b981, #059669) !important;
+    border-color: #6ee7b7 !important;
+    color: #022c22 !important;
+}
+.car-mode-overlay.theme-emerald .car-now-card {
+    border-color: rgba(52, 211, 153, 0.3) !important;
+    background: rgba(6, 78, 59, 0.42) !important;
+}
+
+/* Theme 4: Ruby Sport (Bold crimson performance cockpit) */
+.car-mode-overlay.theme-ruby {
+    background: radial-gradient(circle at top center, #4c0519 0%, #1f040c 52%, #090204 100%) !important;
+}
+.car-mode-overlay.theme-ruby .car-play-btn {
+    background: linear-gradient(135deg, #f43f5e, #e11d48) !important;
+    box-shadow: 0 10px 28px rgba(244, 63, 94, 0.45) !important;
+}
+.car-mode-overlay.theme-ruby .car-mode-progress-fill {
+    background: linear-gradient(90deg, #fb7185, #f43f5e) !important;
+}
+.car-mode-overlay.theme-ruby .car-vibe-pill.active {
+    background: linear-gradient(135deg, #f43f5e, #be123c) !important;
+    border-color: #fda4af !important;
+    color: #ffffff !important;
+}
+.car-mode-overlay.theme-ruby .car-now-card {
+    border-color: rgba(251, 113, 133, 0.3) !important;
+    background: rgba(76, 5, 25, 0.45) !important;
+}
+
+
