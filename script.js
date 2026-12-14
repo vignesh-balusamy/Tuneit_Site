@@ -2616,7 +2616,10 @@ function speakVoiceAck(bannerMsg) {
         else if (low === 'shuffle off') spoken = 'Shuffle off pannitten';
         else if (low.includes('turning off driving mode')) spoken = 'Seri, driving mode off pannuren. Safe-aa drive pannunga!';
         else if (low.includes('tune4me on')) spoken = 'Vanakkam, paattu poduren';
-        else if (low.startsWith('theme:')) spoken = clean.replace(/^theme:\s*/i, '') + ' theme maathitten';
+        else if (low.startsWith('map:')) {
+            const dest = clean.replace(/^map:\s*/i, '').trim();
+            spoken = `Seri, ${dest}-ku Google Maps open pannuren`;
+        } else if (low.startsWith('theme:')) spoken = clean.replace(/^theme:\s*/i, '') + ' theme maathitten';
         else if (low.startsWith('playing ')) {
             const target = clean.replace(/^playing\s+/i, '').replace(/\s*\(\d+\s+songs?\)/i, '').replace(/["']/g, '').trim();
             spoken = `Seri, ${target} paattu poduren`;
@@ -2642,7 +2645,10 @@ function speakVoiceAck(bannerMsg) {
         else if (low === 'shuffle off') spoken = 'Shuffle is off';
         else if (low.includes('turning off driving mode')) spoken = 'Alright, turning off driving mode. Drive safe!';
         else if (low.includes('tune4me on')) spoken = 'Welcome back, playing your music';
-        else if (low.startsWith('theme:')) spoken = 'Switching to ' + clean.replace(/^theme:\s*/i, '');
+        else if (low.startsWith('map:')) {
+            const dest = clean.replace(/^map:\s*/i, '').trim();
+            spoken = `Opening Google Maps to ${dest}`;
+        } else if (low.startsWith('theme:')) spoken = 'Switching to ' + clean.replace(/^theme:\s*/i, '');
         else if (low.startsWith('playing ')) {
             const isPlural = /\(\d+\s+songs\)/i.test(clean);
             const target = clean.replace(/^playing\s+/i, '').replace(/\s*\(\d+\s+songs?\)/i, '').replace(/["']/g, '').trim();
@@ -2741,6 +2747,42 @@ function tamilToLatin(input) {
     return out;
 }
 
+function parseMapVoiceCommand(text) {
+    const isMapIntent = /\b(map|maps|google\s*map|google\s*maps|mep|navigate|navigation|directions?|route|vazhi|vali|way\s*to|take\s*me\s*to|go\s*to|drive\s*to|nearest|nearby|pakathula|pakkathula|pakkaththula)\b/.test(text);
+    if (!isMapIntent) return null;
+
+    const isNearby = /\b(nearest|nearby|near\s*me|pakathula|pakkathula|pakkaththula)\b/.test(text);
+
+    // Strip English, Tanglish & Tamil navigation wrapper phrases to isolate the destination cleanly
+    let dest = text
+        .replace(/\b(from\s+here|here\s+to|ingirundhu|ingiurunthu|ingirunthu|ingkirunthu|inkirunthu|inga\s*irundhu|inga\s*irunthu|starting\s+from\s+here)\b/g, ' ')
+        .replace(/\b(open|show|start|give|find|search|please|me|the|a|an|for|to|in|on)\b/g, ' ')
+        .replace(/\b(google\s*maps?|maps?|mep|navigation|navigate|directions?|route|way|take|go|drive)\b/g, ' ')
+        .replace(/\b(nearest|nearby|near|pakathula|pakkathula|pakkaththula)\b/g, ' ')
+        .replace(/\b(kaami|kaamunga|kaattu|kaattunga|vazhi|vali|podu|potu|podunga|potunga|poganum|ponum|po|la|ku|kku)\b/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    if (!dest || dest.length < 2) return null;
+    // Title-case destination for clean display & TTS
+    const prettyDest = dest.replace(/\b\w/g, c => c.toUpperCase());
+    return { destination: prettyDest, isNearby };
+}
+
+function launchVoiceNavigation(destination, isNearby) {
+    if (window.Tune4meNative && typeof window.Tune4meNative.openMapsNavigation === 'function') {
+        try {
+            window.Tune4meNative.openMapsNavigation(destination, !!isNearby);
+            return;
+        } catch (e) {}
+    }
+    const encoded = encodeURIComponent(destination);
+    const url = isNearby
+        ? `https://www.google.com/maps/search/?api=1&query=${encoded}`
+        : `https://www.google.com/maps/dir/?api=1&destination=${encoded}&travelmode=driving`;
+    window.open(url, '_blank');
+}
+
 function handleVoiceCommand(rawText) {
     window.__tune4meMediaAction('unduck');
     const originalText = (rawText || '').trim();
@@ -2748,7 +2790,7 @@ function handleVoiceCommand(rawText) {
     // Transliterate Tamil Unicode if present, while preserving English/Tanglish
     let text = tamilToLatin(originalText).trim().toLowerCase();
     // Detect if user spoke in Tamil or Tanglish so Tune4me replies in the matching language!
-    lastVoiceWasTamil = hasTamilScript || /\b(paattu|pattu|paatu|paadal|podu|potu|pannu|pannunga|satham|saththam|adutha|atuththa|munthaya|niruthu|niruththu|maathu|velicham|velissam|iruttu|pazhaya|pazhaiya|kuthu|kuththu|kaalai|madhiyam|iravu|romba|kekala|theriyala|semma|veetukku|vendam|kammi|kurai|ethu|kootu|pidichirukku|moodu)\b/.test(text);
+    lastVoiceWasTamil = hasTamilScript || /\b(paattu|pattu|paatu|paadal|podu|potu|pannu|pannunga|satham|saththam|adutha|atuththa|munthaya|niruthu|niruththu|maathu|velicham|velissam|iruttu|pazhaya|pazhaiya|kuthu|kuththu|kaalai|madhiyam|iravu|romba|kekala|theriyala|semma|veetukku|vendam|kammi|kurai|ethu|kootu|pidichirukku|moodu|ingirundhu|ingiurunthu|ingirunthu|kaami|vazhi|pakathula|pakkathula)\b/.test(text);
 
     // Strip wake-word prefixes (English, Tanglish & Tamil variants)
     text = text.replace(/^(hey|hay|he|ok|okay|hi|hello|a)\s+(tune4me|tune\s*for\s*me|tune\s*it|tune\s*me|tune|toon|june|tube|twin|soon|tume)\b[\s,]*/i, '')
@@ -2756,6 +2798,14 @@ function handleVoiceCommand(rawText) {
                .trim();
     if (!text) {
         setVoiceBanner(isHandsFreeActive ? 'Ready • Say "Hey Tune"' : 'Tap Mic or say "Hey Tune"', false);
+        return;
+    }
+
+    // Check voice-commanded Google Maps navigation first (English, Tamil & Tanglish)
+    const mapReq = parseMapVoiceCommand(text);
+    if (mapReq) {
+        setVoiceBanner(`✓ Map: ${mapReq.destination}`, false);
+        setTimeout(() => launchVoiceNavigation(mapReq.destination, mapReq.isNearby), 600);
         return;
     }
 

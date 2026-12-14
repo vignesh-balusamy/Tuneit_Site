@@ -9,6 +9,7 @@ import android.media.MediaMetadata;
 import android.media.ToneGenerator;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -126,6 +127,18 @@ public class MainActivity extends BridgeActivity implements RecognitionListener 
                     }
                 }
         );
+
+        ActivityResultLauncher<String[]> locationPermLauncher = registerForActivityResult(
+                new ActivityResultContracts.RequestMultiplePermissions(),
+                result -> {}
+        );
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            locationPermLauncher.launch(new String[] {
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+            });
+        }
 
         setupNativeMediaSession();
 
@@ -493,7 +506,36 @@ public class MainActivity extends BridgeActivity implements RecognitionListener 
     public class Tune4meNativeBridge {
         @JavascriptInterface
         public String getAppVersion() {
-            return "3.1";
+            return "3.2";
+        }
+
+        @JavascriptInterface
+        public void openMapsNavigation(final String destination, final boolean isNearbySearch) {
+            runOnUiThread(() -> {
+                if (destination == null || destination.trim().isEmpty()) return;
+                String encoded = Uri.encode(destination.trim());
+                try {
+                    Uri uri = isNearbySearch
+                            ? Uri.parse("geo:0,0?q=" + encoded)
+                            : Uri.parse("google.navigation:q=" + encoded + "&mode=d");
+                    Intent mapIntent = new Intent(Intent.ACTION_VIEW, uri);
+                    mapIntent.setPackage("com.google.android.apps.maps");
+                    mapIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (mapIntent.resolveActivity(getPackageManager()) != null) {
+                        startActivity(mapIntent);
+                        return;
+                    }
+                } catch (Exception ignored) {}
+
+                try {
+                    String webUrl = isNearbySearch
+                            ? "https://www.google.com/maps/search/?api=1&query=" + encoded
+                            : "https://www.google.com/maps/dir/?api=1&destination=" + encoded + "&travelmode=driving";
+                    Intent fallback = new Intent(Intent.ACTION_VIEW, Uri.parse(webUrl));
+                    fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(fallback);
+                } catch (Exception ignored) {}
+            });
         }
 
         @JavascriptInterface
