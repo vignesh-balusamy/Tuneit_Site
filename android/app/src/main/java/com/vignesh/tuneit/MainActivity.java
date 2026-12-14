@@ -4,10 +4,6 @@ import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.hardware.Sensor;
-import android.hardware.SensorEvent;
-import android.hardware.SensorEventListener;
-import android.hardware.SensorManager;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.ToneGenerator;
@@ -17,9 +13,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
-import android.speech.SpeechRecognizer;
 import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -33,35 +27,36 @@ import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 
 import org.json.JSONObject;
+import org.vosk.Model;
+import org.vosk.Recognizer;
+import org.vosk.android.RecognitionListener;
+import org.vosk.android.SpeechService;
+import org.vosk.android.StorageService;
 
 import java.util.ArrayList;
 import java.util.Locale;
 
-public class MainActivity extends BridgeActivity implements SensorEventListener {
+public class MainActivity extends BridgeActivity implements RecognitionListener {
     private MediaSession mediaSession;
     private AudioManager audioManager;
     private ActivityResultLauncher<Intent> voiceLauncher;
     private ActivityResultLauncher<String> audioPermLauncher;
 
-    // Hands-Free Wake Word ("Hey Tune" / "Tune4me")
-    private SpeechRecognizer wakeRecognizer;
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    // True Offline Vosk Wake-Word Engine ("Hey Tune" / "OK Tune" / "Tune for me")
+    // Runs on raw AudioRecord: ZERO Google "tu-dum" chimes, ZERO audio-focus stealing while music plays!
+    private static final String WAKE_GRAMMAR =
+            "[\"hey tune\", \"ok tune\", \"hi tune\", \"tune for me\", \"hey tune for me\", \"[unk]\"]";
+    private Model voskModel;
+    private SpeechService voskSpeechService;
+    private boolean voskLoading = false;
     private boolean handsFreeEnabled = false;
-    private boolean isMusicPlaying = false;
-    private boolean isWakeListening = false;
-    private boolean awaitingFollowupCommand = false;
-    private long followupExpireAt = 0L;
-    private int preMuteVolume = -1;
+    private boolean voicePopupActive = false;
+    private long lastWakeTriggerMs = 0L;
 
-    // Zero-Battery Proximity Wave Gestures
-    private SensorManager sensorManager;
-    private Sensor proximitySensor;
-    private boolean waveGesturesEnabled = false;
-    private boolean isNear = false;
-    private long nearStartMs = 0L;
-    private int quickWaveCount = 0;
-    private long lastWaveMs = 0L;
-    private Runnable singleWaveRunnable;
+    // Hardware Volume-Up double-press shortcut (zero-look voice trigger for Samsung S24 / Android)
+    private long lastVolUpPressMs = 0L;
+    private int preMuteVolume = -1;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private static final long SUPPORTED_ACTIONS =
             PlaybackState.ACTION_PLAY |
@@ -76,14 +71,11 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         super.onCreate(savedInstanceState);
 
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
-        if (sensorManager != null) {
-            proximitySensor = sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY);
-        }
 
         voiceLauncher = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(),
                 result -> {
+                    voicePopupActive = false;
                     String spoken = "";
                     if (result.getResultCode() == RESULT_OK && result.getData() != null) {
                         ArrayList<String> matches = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
@@ -92,6 +84,10 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                         }
                     }
                     dispatchVoiceResult(spoken);
+                    // Resume silent offline Vosk wake-word listening cleanly after command completes
+                    if (handsFreeEnabled) {
+                        mainHandler.postDelayed(this::resumeVoskWakeWord, 700);
+                    }
                 }
         );
 
@@ -99,12 +95,10 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                 new ActivityResultContracts.RequestPermission(),
                 granted -> {
                     if (granted && handsFreeEnabled) {
-                        waveGesturesEnabled = true;
-                        updateProximityListener();
-                        dispatchHandsFreeStatus(true, "Air Wave On • Wave hand to speak");
+                        initAndStartVoskWakeWord();
                     } else {
                         handsFreeEnabled = false;
-                        dispatchHandsFreeStatus(false, "Air Wave Off");
+                        dispatchHandsFreeStatus(false, "Allow Mic permission for Hey Tune");
                     }
                 }
         );
@@ -121,8 +115,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
 
     private void setupNativeMediaSession() {
         // NOTE: Do NOT call AudioManager.requestAudioFocus() here — Chromium WebView manages
-        // audio focus internally for <audio>. Requesting focus separately from MainActivity
-        // causes Android to send AUDIOFOCUS_LOSS to WebView and immediately pause playback!
+        // audio focus internally for <audio>.
         mediaSession = new MediaSession(this, "Tune4meMediaSession");
         mediaSession.setFlags(
                 MediaSession.FLAG_HANDLES_MEDIA_BUTTONS |
@@ -130,16 +123,11 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         );
 
         mediaSession.setCallback(new MediaSession.Callback() {
-            @Override
-            public void onPlay() { dispatchToWeb("play"); }
-            @Override
-            public void onPause() { dispatchToWeb("pause"); }
-            @Override
-            public void onSkipToNext() { dispatchToWeb("next"); }
-            @Override
-            public void onSkipToPrevious() { dispatchToWeb("prev"); }
-            @Override
-            public void onStop() { dispatchToWeb("pause"); }
+            @Override public void onPlay() { dispatchToWeb("play"); }
+            @Override public void onPause() { dispatchToWeb("pause"); }
+            @Override public void onSkipToNext() { dispatchToWeb("next"); }
+            @Override public void onSkipToPrevious() { dispatchToWeb("prev"); }
+            @Override public void onStop() { dispatchToWeb("pause"); }
 
             @Override
             public boolean onMediaButtonEvent(Intent mediaButtonIntent) {
@@ -147,22 +135,11 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                     KeyEvent event = mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
                     if (event != null && event.getAction() == KeyEvent.ACTION_DOWN) {
                         int keyCode = event.getKeyCode();
-                        if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY) {
-                            dispatchToWeb("play");
-                            return true;
-                        } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE) {
-                            dispatchToWeb("pause");
-                            return true;
-                        } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || keyCode == KeyEvent.KEYCODE_HEADSETHOOK) {
-                            dispatchToWeb("toggle");
-                            return true;
-                        } else if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) {
-                            dispatchToWeb("next");
-                            return true;
-                        } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
-                            dispatchToWeb("prev");
-                            return true;
-                        }
+                        if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY) { dispatchToWeb("play"); return true; }
+                        if (keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE) { dispatchToWeb("pause"); return true; }
+                        if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || keyCode == KeyEvent.KEYCODE_HEADSETHOOK) { dispatchToWeb("toggle"); return true; }
+                        if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) { dispatchToWeb("next"); return true; }
+                        if (keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS) { dispatchToWeb("prev"); return true; }
                     }
                 }
                 return super.onMediaButtonEvent(mediaButtonIntent);
@@ -178,132 +155,147 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     }
 
     // ==========================================
-    // HANDS-FREE VOICE (ZERO LOOPING BEEPS)
+    // OFFLINE VOSK WAKE-WORD ("HEY TUNE")
     // ==========================================
-    // NOTE: Android's built-in SpeechRecognizer plays Google's "tu-dum / tu-dunck" chime
-    // and grabs audio focus every time startListening() loops. Instead of a noisy loop,
-    // Tune4me uses silent zero-battery Air Wave gestures (proximity sensor) + one-shot
-    // voice recognition so there are NEVER any looping beeps or audio interruptions.
-    private void stopWakeListenerLoop() {
+    private void initAndStartVoskWakeWord() {
         runOnUiThread(() -> {
-            handsFreeEnabled = false;
-            isWakeListening = false;
-            awaitingFollowupCommand = false;
-            mainHandler.removeCallbacksAndMessages(null);
-            if (wakeRecognizer != null) {
-                try { wakeRecognizer.cancel(); } catch (Exception ignored) {}
-                try { wakeRecognizer.destroy(); } catch (Exception ignored) {}
-                wakeRecognizer = null;
+            if (!handsFreeEnabled) return;
+            if (voskModel != null) {
+                startVoskService();
+                return;
+            }
+            if (voskLoading) return;
+            voskLoading = true;
+            dispatchHandsFreeStatus(true, "Loading offline \"Hey Tune\"...");
+            StorageService.unpack(
+                    this,
+                    "vosk-model-en-in",
+                    "vosk-model-en-in",
+                    model -> {
+                        voskLoading = false;
+                        voskModel = model;
+                        if (handsFreeEnabled) {
+                            startVoskService();
+                        }
+                    },
+                    exception -> {
+                        voskLoading = false;
+                        handsFreeEnabled = false;
+                        dispatchHandsFreeStatus(false, "Hey Tune init failed — tap Mic");
+                    }
+            );
+        });
+    }
+
+    private void startVoskService() {
+        runOnUiThread(() -> {
+            if (!handsFreeEnabled || voskModel == null) return;
+            try {
+                if (voskSpeechService != null) {
+                    voskSpeechService.stop();
+                    voskSpeechService.shutdown();
+                    voskSpeechService = null;
+                }
+                Recognizer rec = new Recognizer(voskModel, 16000.0f, WAKE_GRAMMAR);
+                voskSpeechService = new SpeechService(rec, 16000.0f);
+                voskSpeechService.startListening(this);
+                dispatchHandsFreeStatus(true, "✓ Say \"Hey Tune\" anytime (Zero Beeps)");
+            } catch (Exception e) {
+                handsFreeEnabled = false;
+                dispatchHandsFreeStatus(false, "Mic busy — tap Hey Tune to retry");
             }
         });
     }
 
-    private void handleWakePhrase(ArrayList<String> matches) {
-        long now = SystemClock.elapsedRealtime();
-        boolean inFollowup = awaitingFollowupCommand && now < followupExpireAt;
-        if (inFollowup) {
-            awaitingFollowupCommand = false;
-            playTone("ack");
-            dispatchVoiceResult(matches.get(0));
-            return;
-        }
-
-        // Include common Indian-English SpeechRecognizer transcriptions of "Hey Tune" / "Tune4me"
-        String[] wakePrefixes = new String[] {
-                "hey tune4me", "hey tune for me", "hey tune it", "hey tune me", "hey tune",
-                "hey toon", "hey june", "hey tube", "hey twin", "hey soon", "hey tume",
-                "hay tune", "he tune", "a tune",
-                "ok tune4me", "ok tune for me", "ok tune", "ok toon", "okay tune",
-                "hi tune4me", "hi tune", "hello tune",
-                "tune4me", "tune for me", "tune it", "tune me", "tune"
-        };
-
-        for (String raw : matches) {
-            if (raw == null) continue;
-            String lower = raw.toLowerCase(Locale.US).replaceAll("[^a-z0-9\\s]", " ").replaceAll("\\s+", " ").trim();
-            for (String prefix : wakePrefixes) {
-                if (lower.equals(prefix)) {
-                    // User called "Hey Tune" — chime, brighten screen, and wait for their command!
-                    awaitingFollowupCommand = true;
-                    followupExpireAt = now + 8000L;
-                    playTone("wake");
-                    dispatchGesture("wake_word_ready");
-                    return;
-                }
-                if (lower.startsWith(prefix + " ")) {
-                    String cmd = lower.substring(prefix.length()).trim();
-                    if (!cmd.isEmpty()) {
-                        playTone("ack");
-                        dispatchVoiceResult(cmd);
-                        return;
-                    }
-                }
-            }
+    private void pauseVoskWakeWord() {
+        if (voskSpeechService != null) {
+            try { voskSpeechService.setPause(true); } catch (Exception ignored) {}
         }
     }
 
-    // ==========================================
-    // ZERO-BATTERY PROXIMITY WAVE GESTURES
-    // ==========================================
-    private void updateProximityListener() {
-        if (sensorManager == null || proximitySensor == null) return;
-        sensorManager.unregisterListener(this);
-        if (waveGesturesEnabled) {
-            sensorManager.registerListener(this, proximitySensor, SensorManager.SENSOR_DELAY_NORMAL);
+    private void resumeVoskWakeWord() {
+        if (!handsFreeEnabled || voicePopupActive) return;
+        if (voskSpeechService != null) {
+            try { voskSpeechService.setPause(false); } catch (Exception ignored) {}
+        } else if (voskModel != null) {
+            startVoskService();
+        }
+    }
+
+    private void stopVoskWakeWord() {
+        runOnUiThread(() -> {
+            handsFreeEnabled = false;
+            if (voskSpeechService != null) {
+                try { voskSpeechService.stop(); } catch (Exception ignored) {}
+                try { voskSpeechService.shutdown(); } catch (Exception ignored) {}
+                voskSpeechService = null;
+            }
+        });
+    }
+
+    private void checkVoskHypothesis(String jsonStr) {
+        if (!handsFreeEnabled || voicePopupActive || jsonStr == null) return;
+        String lower = jsonStr.toLowerCase(Locale.US);
+        boolean matched = lower.contains("hey tune")
+                || lower.contains("ok tune")
+                || lower.contains("hi tune")
+                || lower.contains("tune for me");
+        if (!matched) return;
+
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastWakeTriggerMs < 2500L) return;
+        lastWakeTriggerMs = now;
+
+        // Wake word detected silently! Pause Vosk, chime once, brighten screen, and open bilingual Voice Command!
+        pauseVoskWakeWord();
+        runOnUiThread(() -> {
+            playTone("wake");
+            dispatchGesture("wake_word_ready");
+            launchOneShotVoicePopup();
+        });
+    }
+
+    @Override
+    public void onPartialResult(String hypothesis) {
+        checkVoskHypothesis(hypothesis);
+    }
+
+    @Override
+    public void onResult(String hypothesis) {
+        checkVoskHypothesis(hypothesis);
+    }
+
+    @Override
+    public void onFinalResult(String hypothesis) {
+        checkVoskHypothesis(hypothesis);
+    }
+
+    @Override
+    public void onError(Exception exception) {
+        if (handsFreeEnabled && !voicePopupActive) {
+            mainHandler.postDelayed(this::startVoskService, 1200);
         }
     }
 
     @Override
-    public void onSensorChanged(SensorEvent event) {
-        if (!waveGesturesEnabled || event.sensor.getType() != Sensor.TYPE_PROXIMITY) return;
-        float dist = event.values[0];
-        float maxRange = proximitySensor != null ? proximitySensor.getMaximumRange() : 5.0f;
-        boolean nowNear = dist < Math.min(maxRange, 4.0f);
-        long now = SystemClock.elapsedRealtime();
+    public void onTimeout() {}
 
-        if (nowNear && !isNear) {
-            isNear = true;
-            nearStartMs = now;
-        } else if (!nowNear && isNear) {
-            isNear = false;
-            long heldMs = now - nearStartMs;
-            // Ignore accidental pocket / face-down cover (> 2.6s) or ultra-short glitch (< 40ms)
-            if (heldMs < 40 || heldMs > 2600) return;
-
-            if (heldMs >= 700) {
-                // Wave & Hold -> Play / Pause
-                quickWaveCount = 0;
-                if (singleWaveRunnable != null) mainHandler.removeCallbacks(singleWaveRunnable);
-                playTone("ack");
-                dispatchGesture("wave_play_pause");
-            } else {
-                // Quick Wave (< 700ms): 1 wave = Voice + Brighten, 2 waves = Next Song
-                if (now - lastWaveMs <= 1400) {
-                    quickWaveCount++;
-                } else {
-                    quickWaveCount = 1;
-                }
-                lastWaveMs = now;
-
-                if (singleWaveRunnable != null) mainHandler.removeCallbacks(singleWaveRunnable);
-                if (quickWaveCount >= 2) {
-                    quickWaveCount = 0;
-                    playTone("ack");
-                    dispatchGesture("wave_next");
-                } else {
-                    singleWaveRunnable = () -> {
-                        quickWaveCount = 0;
-                        playTone("wake");
-                        dispatchGesture("wave_voice");
-                    };
-                    mainHandler.postDelayed(singleWaveRunnable, 480);
-                }
-            }
+    private void launchOneShotVoicePopup() {
+        if (voicePopupActive) return;
+        voicePopupActive = true;
+        pauseVoskWakeWord();
+        try {
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Hey Tune — Say song, artist, volume, mute, brighten, or stop...");
+            voiceLauncher.launch(intent);
+        } catch (Exception e) {
+            voicePopupActive = false;
+            dispatchVoiceResult("");
+            if (handsFreeEnabled) mainHandler.postDelayed(this::resumeVoskWakeWord, 700);
         }
     }
-
-    @Override
-    public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
     private void playTone(String kind) {
         try {
@@ -377,7 +369,18 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
             int code = event.getKeyCode();
-            if (code == KeyEvent.KEYCODE_MEDIA_NEXT) {
+            if (code == KeyEvent.KEYCODE_VOLUME_UP) {
+                long now = SystemClock.elapsedRealtime();
+                if (now - lastVolUpPressMs <= 420L) {
+                    lastVolUpPressMs = 0L;
+                    // Double-press Volume Up -> Instant zero-look Voice Command!
+                    playTone("wake");
+                    dispatchGesture("wake_word_ready");
+                    launchOneShotVoicePopup();
+                    return true;
+                }
+                lastVolUpPressMs = now;
+            } else if (code == KeyEvent.KEYCODE_MEDIA_NEXT) {
                 dispatchToWeb("next");
                 return true;
             } else if (code == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
@@ -398,26 +401,11 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     }
 
     @Override
-    public void onPause() {
-        super.onPause();
-        if (sensorManager != null) {
-            sensorManager.unregisterListener(this);
-        }
-    }
-
-    @Override
-    public void onResume() {
-        super.onResume();
-        if (waveGesturesEnabled) {
-            updateProximityListener();
-        }
-    }
-
-    @Override
     public void onDestroy() {
-        stopWakeListenerLoop();
-        if (sensorManager != null) {
-            sensorManager.unregisterListener(this);
+        stopVoskWakeWord();
+        if (voskModel != null) {
+            try { voskModel.close(); } catch (Exception ignored) {}
+            voskModel = null;
         }
         if (mediaSession != null) {
             mediaSession.setActive(false);
@@ -430,7 +418,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     public class Tune4meNativeBridge {
         @JavascriptInterface
         public String getAppVersion() {
-            return "2.8";
+            return "3.0";
         }
 
         @JavascriptInterface
@@ -479,11 +467,9 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                 int step = Math.max(1, max / 8);
 
                 if ("up".equals(action)) {
-                    int next = Math.min(max, cur + step);
-                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, next, AudioManager.FLAG_SHOW_UI);
+                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, Math.min(max, cur + step), AudioManager.FLAG_SHOW_UI);
                 } else if ("down".equals(action)) {
-                    int next = Math.max(0, cur - step);
-                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, next, AudioManager.FLAG_SHOW_UI);
+                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, Math.max(0, cur - step), AudioManager.FLAG_SHOW_UI);
                 } else if ("max".equals(action)) {
                     audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, max, AudioManager.FLAG_SHOW_UI);
                 } else if ("half".equals(action)) {
@@ -506,30 +492,29 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                 if (audioManager == null) return;
                 int clamped = Math.max(0, Math.min(100, percent));
                 int max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-                int target = Math.round((clamped / 100.0f) * max);
-                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, AudioManager.FLAG_SHOW_UI);
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round((clamped / 100.0f) * max), AudioManager.FLAG_SHOW_UI);
             });
         }
 
         @JavascriptInterface
         public void setWaveGesturesEnabled(final boolean enable) {
-            runOnUiThread(() -> {
-                waveGesturesEnabled = enable;
-                updateProximityListener();
-            });
+            // Kept as no-op for backward web compatibility; Samsung S24 uses Offline Vosk "Hey Tune" + Vol-Up double-press
         }
 
         @JavascriptInterface
         public void setHandsFreeWakeWord(final boolean enable) {
             runOnUiThread(() -> {
-                handsFreeEnabled = enable;
-                waveGesturesEnabled = enable;
-                updateProximityListener();
                 if (!enable) {
-                    stopWakeListenerLoop();
-                    dispatchHandsFreeStatus(false, "Air Wave Off");
+                    stopVoskWakeWord();
+                    dispatchHandsFreeStatus(false, "Hey Tune Off");
+                    return;
+                }
+                handsFreeEnabled = true;
+                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO);
                 } else {
-                    dispatchHandsFreeStatus(true, "Air Wave On • Wave hand over phone to speak");
+                    initAndStartVoskWakeWord();
                 }
             });
         }
@@ -541,23 +526,12 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
 
         @JavascriptInterface
         public void startVoiceCommand() {
-            runOnUiThread(() -> {
-                try {
-                    Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
-                    intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Hey Tune — Say volume up, mute, brighten, next, or a song...");
-                    voiceLauncher.launch(intent);
-                } catch (Exception e) {
-                    dispatchVoiceResult("");
-                }
-            });
+            runOnUiThread(() -> launchOneShotVoicePopup());
         }
 
         @JavascriptInterface
         public void updatePlayback(final String title, final String artist, final String album, final boolean playing, final long durationMs, final long positionMs) {
             runOnUiThread(() -> {
-                isMusicPlaying = playing;
                 if (mediaSession == null) return;
                 if (playing && !mediaSession.isActive()) {
                     mediaSession.setActive(true);
