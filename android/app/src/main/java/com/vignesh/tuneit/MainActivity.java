@@ -92,9 +92,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                         }
                     }
                     dispatchVoiceResult(spoken);
-                    if (handsFreeEnabled) {
-                        scheduleWakeListen(700);
-                    }
                 }
         );
 
@@ -102,11 +99,12 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                 new ActivityResultContracts.RequestPermission(),
                 granted -> {
                     if (granted && handsFreeEnabled) {
-                        startWakeListenerLoop();
-                        dispatchHandsFreeStatus(true, "Say \"Hey Tune\" anytime");
+                        waveGesturesEnabled = true;
+                        updateProximityListener();
+                        dispatchHandsFreeStatus(true, "Air Wave On • Wave hand to speak");
                     } else {
                         handsFreeEnabled = false;
-                        dispatchHandsFreeStatus(false, "Mic permission needed for Hey Tune");
+                        dispatchHandsFreeStatus(false, "Air Wave Off");
                     }
                 }
         );
@@ -180,121 +178,18 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     }
 
     // ==========================================
-    // HANDS-FREE WAKE WORD ("HEY TUNE" / "TUNE4ME")
+    // HANDS-FREE VOICE (ZERO LOOPING BEEPS)
     // ==========================================
-    private void startWakeListenerLoop() {
-        runOnUiThread(() -> {
-            if (!handsFreeEnabled) return;
-            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-                handsFreeEnabled = false;
-                dispatchHandsFreeStatus(false, "Speech recognition unavailable");
-                return;
-            }
-            if (wakeRecognizer == null) {
-                wakeRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
-                wakeRecognizer.setRecognitionListener(new RecognitionListener() {
-                    @Override public void onReadyForSpeech(Bundle params) { isWakeListening = true; }
-                    @Override public void onBeginningOfSpeech() {}
-                    @Override public void onRmsChanged(float rmsdB) {}
-                    @Override public void onBufferReceived(byte[] buffer) {}
-                    @Override public void onEndOfSpeech() { isWakeListening = false; }
-
-                    @Override
-                    public void onError(int error) {
-                        isWakeListening = false;
-                        if (error == SpeechRecognizer.ERROR_CLIENT || error == SpeechRecognizer.ERROR_SERVER) {
-                            // Recreate recognizer cleanly on client/server errors
-                            if (wakeRecognizer != null) {
-                                try { wakeRecognizer.destroy(); } catch (Exception ignored) {}
-                                wakeRecognizer = null;
-                            }
-                        }
-                        if (handsFreeEnabled && !isMusicPlaying) {
-                            long delay = (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) ? 1400 : 700;
-                            scheduleWakeListen(delay);
-                        }
-                    }
-
-                    @Override
-                    public void onResults(Bundle results) {
-                        isWakeListening = false;
-                        ArrayList<String> matches = results != null
-                                ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                                : null;
-                        if (matches != null && !matches.isEmpty()) {
-                            handleWakePhrase(matches);
-                        }
-                        if (handsFreeEnabled && !isMusicPlaying) {
-                            scheduleWakeListen(600);
-                        }
-                    }
-
-                    @Override public void onPartialResults(Bundle partialResults) {}
-                    @Override public void onEvent(int eventType, Bundle params) {}
-                });
-            }
-            if (!isMusicPlaying) {
-                beginSingleWakeListen();
-            }
-        });
-    }
-
-    private void beginSingleWakeListen() {
-        // CRITICAL: Never start Android SpeechRecognizer while music is playing!
-        // SpeechRecognizer requests transient audio focus, which pauses WebView <audio>
-        // and creates a play-stop-play-stop loop. While music plays, Air Wave gesture
-        // triggers voice commands cleanly without ever interrupting playback.
-        if (!handsFreeEnabled || isMusicPlaying || wakeRecognizer == null || isWakeListening) return;
-        try {
-            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
-            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
-            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
-            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L);
-            wakeRecognizer.startListening(intent);
-        } catch (Exception e) {
-            isWakeListening = false;
-            if (handsFreeEnabled && !isMusicPlaying) scheduleWakeListen(1500);
-        }
-    }
-
-    private void scheduleWakeListen(long delayMs) {
-        mainHandler.removeCallbacks(wakeRestartRunnable);
-        if (handsFreeEnabled && !isMusicPlaying) {
-            mainHandler.postDelayed(wakeRestartRunnable, delayMs);
-        }
-    }
-
-    private final Runnable wakeRestartRunnable = () -> {
-        if (handsFreeEnabled && !isMusicPlaying) {
-            if (wakeRecognizer == null) {
-                startWakeListenerLoop();
-            } else {
-                beginSingleWakeListen();
-            }
-        }
-    };
-
-    private void pauseWakeRecognizerForMusic() {
-        isWakeListening = false;
-        awaitingFollowupCommand = false;
-        mainHandler.removeCallbacks(wakeRestartRunnable);
-        if (wakeRecognizer != null) {
-            try { wakeRecognizer.cancel(); } catch (Exception ignored) {}
-            try { wakeRecognizer.destroy(); } catch (Exception ignored) {}
-            wakeRecognizer = null;
-        }
-    }
-
+    // NOTE: Android's built-in SpeechRecognizer plays Google's "tu-dum / tu-dunck" chime
+    // and grabs audio focus every time startListening() loops. Instead of a noisy loop,
+    // Tune4me uses silent zero-battery Air Wave gestures (proximity sensor) + one-shot
+    // voice recognition so there are NEVER any looping beeps or audio interruptions.
     private void stopWakeListenerLoop() {
         runOnUiThread(() -> {
             handsFreeEnabled = false;
             isWakeListening = false;
             awaitingFollowupCommand = false;
-            mainHandler.removeCallbacks(wakeRestartRunnable);
+            mainHandler.removeCallbacksAndMessages(null);
             if (wakeRecognizer != null) {
                 try { wakeRecognizer.cancel(); } catch (Exception ignored) {}
                 try { wakeRecognizer.destroy(); } catch (Exception ignored) {}
@@ -535,7 +430,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     public class Tune4meNativeBridge {
         @JavascriptInterface
         public String getAppVersion() {
-            return "2.7";
+            return "2.8";
         }
 
         @JavascriptInterface
@@ -627,20 +522,14 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         @JavascriptInterface
         public void setHandsFreeWakeWord(final boolean enable) {
             runOnUiThread(() -> {
+                handsFreeEnabled = enable;
+                waveGesturesEnabled = enable;
+                updateProximityListener();
                 if (!enable) {
                     stopWakeListenerLoop();
-                    dispatchHandsFreeStatus(false, "Hey Tune Off");
-                    return;
-                }
-                handsFreeEnabled = true;
-                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO)
-                        != PackageManager.PERMISSION_GRANTED) {
-                    audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO);
+                    dispatchHandsFreeStatus(false, "Air Wave Off");
                 } else {
-                    startWakeListenerLoop();
-                    dispatchHandsFreeStatus(true, isMusicPlaying
-                            ? "Hey Tune Ready (Wave hand to speak while playing)"
-                            : "Say \"Hey Tune\" anytime");
+                    dispatchHandsFreeStatus(true, "Air Wave On • Wave hand over phone to speak");
                 }
             });
         }
@@ -653,7 +542,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         @JavascriptInterface
         public void startVoiceCommand() {
             runOnUiThread(() -> {
-                pauseWakeRecognizerForMusic();
                 try {
                     Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                     intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
@@ -670,14 +558,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         public void updatePlayback(final String title, final String artist, final String album, final boolean playing, final long durationMs, final long positionMs) {
             runOnUiThread(() -> {
                 isMusicPlaying = playing;
-                if (playing) {
-                    // Immediately stop background SpeechRecognizer so it never steals audio focus
-                    pauseWakeRecognizerForMusic();
-                } else if (handsFreeEnabled) {
-                    // Music is paused — safely resume listening for "Hey Tune"
-                    scheduleWakeListen(900);
-                }
-
                 if (mediaSession == null) return;
                 if (playing && !mediaSession.isActive()) {
                     mediaSession.setActive(true);

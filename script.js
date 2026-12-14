@@ -1383,7 +1383,10 @@ function hasSafeNativeMediaBridge() {
     return !!(window.Tune4meNative && typeof window.Tune4meNative.getAppVersion === 'function');
 }
 
+let userPausedExplicitly = false;
+
 function attemptAudioPlay(song, retriedWithoutCors = false) {
+    userPausedExplicitly = false;
     if (audioCtx && audioCtx.state === 'suspended') {
         audioCtx.resume().catch(() => {});
     }
@@ -1480,6 +1483,7 @@ function togglePlayPause() {
         }
         attemptAudioPlay(song);
     } else {
+        userPausedExplicitly = true;
         audio.pause();
     }
 }
@@ -1704,14 +1708,15 @@ let lastStateSaveTime = 0;
 let retryTimeout = null;
 
 audio.addEventListener('play', () => {
+    if (userPausedExplicitly) {
+        // Block Android WebView from auto-resuming <audio> after Google Voice closes & releases audio focus
+        audio.pause();
+        return;
+    }
     isPlaying = true;
     updatePlayIcons('pause');
     startVisualizerLoop();
     syncNativeMediaSession();
-    // On APK v2.4, stop background SpeechRecognizer while music plays so it doesn't stutter audio
-    if (isHandsFreeActive && window.Tune4meNative && typeof window.Tune4meNative.getAppVersion === 'function' && window.Tune4meNative.getAppVersion() === '2.4') {
-        setHandsFreeMode(false);
-    }
 });
 
 audio.addEventListener('pause', () => {
@@ -2127,14 +2132,25 @@ function setHandsFreeMode(enable) {
     isHandsFreeActive = !!enable;
     const hfBtn = document.getElementById('car-handsfree-btn');
     if (hfBtn) hfBtn.classList.toggle('active', isHandsFreeActive);
+    const appVer = (window.Tune4meNative && typeof window.Tune4meNative.getAppVersion === 'function')
+        ? window.Tune4meNative.getAppVersion()
+        : '';
+    // On APK v2.8+, toggles silent Air Wave gestures (no looping beeps).
+    // On older v2.4-v2.7 APKs, avoid calling setHandsFreeWakeWord(true) which started a beeping loop.
     if (window.Tune4meNative && typeof window.Tune4meNative.setHandsFreeWakeWord === 'function') {
-        try {
-            window.Tune4meNative.setHandsFreeWakeWord(isHandsFreeActive);
+        if (!isHandsFreeActive || appVer >= '2.8') {
+            try {
+                window.Tune4meNative.setHandsFreeWakeWord(isHandsFreeActive);
+                return;
+            } catch (e) {}
+        } else if (typeof window.Tune4meNative.setWaveGesturesEnabled === 'function') {
+            try { window.Tune4meNative.setWaveGesturesEnabled(true); } catch (e) {}
+            setVoiceBanner('✓ Air Wave On • Wave hand over phone to speak', false);
             return;
-        } catch (e) {}
+        }
     }
     if (isHandsFreeActive) {
-        setVoiceBanner('Hey Tune needs Tune4me APK v2.4 (or tap Mic)', false);
+        setVoiceBanner('Air Wave needs Tune4me APK v2.8 (or tap Mic)', false);
         isHandsFreeActive = false;
         if (hfBtn) hfBtn.classList.remove('active');
     }
@@ -2672,7 +2688,9 @@ function handleVoiceCommand(rawText) {
     const volNumMatch = text.match(/\b(?:volume|satham|saththam|sound)\s*(?:to\s*)?(\d{1,3})\b/);
 
     if (/\b(turn\s*off|shut\s*down|power\s*off|good\s*night|go\s*to\s*sleep|exit\s*driving|close\s*driving|stop\s*app|off\s*pannu|moodu|mootu|mudichu|veliya\s*po)\b/.test(text)) {
+        userPausedExplicitly = true;
         if (!audio.paused) audio.pause();
+        setTimeout(() => { if (userPausedExplicitly && !audio.paused) audio.pause(); }, 400);
         setVoiceBanner('✓ Turning off Driving Mode', false);
         if (window.Tune4meNative && typeof window.Tune4meNative.playFeedbackTone === 'function') {
             try { window.Tune4meNative.playFeedbackTone('off'); } catch (e) {}
@@ -2720,7 +2738,10 @@ function handleVoiceCommand(rawText) {
         playPrev();
         setVoiceBanner(`✓ Previous song`, false);
     } else if (/\b(pause|stop|niruthu|niruththu|niruthunga|niruththunga|pothum|podhum|stop\s*pannu)\b/.test(text)) {
+        userPausedExplicitly = true;
         if (!audio.paused) audio.pause();
+        setTimeout(() => { if (userPausedExplicitly && !audio.paused) audio.pause(); }, 400);
+        setTimeout(() => { if (userPausedExplicitly && !audio.paused) audio.pause(); }, 900);
         setVoiceBanner(`✓ Paused`, false);
     } else if (/^(play|resume|start|aarambi|aarampi|thodangu|thotangu)(\s+(music|song|songs|audio|playback|my\s+music|paattu|paadal|paatal|pannu))?$/.test(text) || /^(paattu|paadal|paatal|music)\s*(podu|potu|podunga|potunga|play\s*pannu|vaasi)$/.test(text)) {
         if (!currentSongId && allSongs.length > 0) {
