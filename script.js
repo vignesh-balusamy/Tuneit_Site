@@ -2615,10 +2615,52 @@ window.__tune4meGesture = function(gesture) {
     }
 };
 
+// Convert Tamil Unicode script (தமிழ்) to phonetic Latin so both Tamil & English/Tanglish match seamlessly
+function tamilToLatin(input) {
+    if (!input || !/[\u0B80-\u0BFF]/.test(input)) return input || '';
+    const vowels = {
+        'அ':'a','ஆ':'aa','இ':'i','ஈ':'ee','உ':'u','ஊ':'oo',
+        'எ':'e','ஏ':'e','ஐ':'ai','ஒ':'o','ஓ':'o','ஔ':'au'
+    };
+    const consonants = {
+        'க':'k','ங':'ng','ச':'s','ஜ':'j','ஞ':'nj','ட':'t','ண':'n',
+        'த':'th','ந':'n','ன':'n','ப':'p','ம':'m','ய':'y','ர':'r',
+        'ற':'r','ல':'l','ள':'l','ழ':'zh','வ':'v','ஷ':'sh','ஸ':'s','ஹ':'h'
+    };
+    const vowelSigns = {
+        '\u0BBE':'aa','\u0BBF':'i','\u0BC0':'ee','\u0BC1':'u','\u0BC2':'oo',
+        '\u0BC6':'e','\u0BC7':'e','\u0BC8':'ai','\u0BCA':'o','\u0BCB':'o',
+        '\u0BCC':'au','\u0BCD':''
+    };
+    let out = '';
+    const chars = Array.from(input);
+    for (let i = 0; i < chars.length; i++) {
+        const ch = chars[i];
+        if (vowels[ch]) {
+            out += vowels[ch];
+        } else if (consonants[ch]) {
+            const next = chars[i + 1];
+            if (next && Object.prototype.hasOwnProperty.call(vowelSigns, next)) {
+                out += consonants[ch] + vowelSigns[next];
+                i++;
+            } else {
+                out += consonants[ch] + 'a';
+            }
+        } else if (ch === 'ஃ') {
+            out += 'h';
+        } else {
+            out += ch;
+        }
+    }
+    return out;
+}
+
 function handleVoiceCommand(rawText) {
     window.__tune4meMediaAction('unduck');
-    let text = (rawText || '').trim().toLowerCase();
-    // Strip wake-word prefixes (including common Indian-English transcriptions like "hey toon", "hey june", "a tune")
+    const originalText = (rawText || '').trim();
+    // Transliterate Tamil Unicode if present, while preserving English/Tanglish
+    let text = tamilToLatin(originalText).trim().toLowerCase();
+    // Strip wake-word prefixes (English, Tanglish & Tamil variants)
     text = text.replace(/^(hey|hay|he|ok|okay|hi|hello|a)\s+(tune4me|tune\s*for\s*me|tune\s*it|tune\s*me|tune|toon|june|tube|twin|soon|tume)\b[\s,]*/i, '')
                .replace(/^(tune4me|tune\s*for\s*me|tune\s*it|tune\s*me|tune)\b[\s,]*/i, '')
                .trim();
@@ -2627,98 +2669,98 @@ function handleVoiceCommand(rawText) {
         return;
     }
 
-    const volNumMatch = text.match(/\bvolume\s*(?:to\s*)?(\d{1,3})\b/);
+    const volNumMatch = text.match(/\b(?:volume|satham|saththam|sound)\s*(?:to\s*)?(\d{1,3})\b/);
 
-    if (/\b(turn\s*off|shut\s*down|power\s*off|good\s*night|go\s*to\s*sleep|exit\s*driving|close\s*driving|stop\s*app)\b/.test(text)) {
+    if (/\b(turn\s*off|shut\s*down|power\s*off|good\s*night|go\s*to\s*sleep|exit\s*driving|close\s*driving|stop\s*app|off\s*pannu|moodu|mootu|mudichu|veliya\s*po)\b/.test(text)) {
         if (!audio.paused) audio.pause();
         setVoiceBanner('✓ Turning off Driving Mode', false);
         if (window.Tune4meNative && typeof window.Tune4meNative.playFeedbackTone === 'function') {
             try { window.Tune4meNative.playFeedbackTone('off'); } catch (e) {}
         }
         setTimeout(() => closeCarMode(), 600);
-    } else if (/\b(turn\s*on|wake\s*up|start\s*driving|open\s*driving)\b/.test(text)) {
+    } else if (/\b(turn\s*on|wake\s*up|start\s*driving|open\s*driving|on\s*pannu)\b/.test(text)) {
         if (!isDrivingMode) openCarMode();
         brightenCarScreenNow();
         if (audio.paused) togglePlayPause();
         setVoiceBanner('✓ Tune4me On & Playing', false);
-    } else if (/\b(unmute|sound\s*on|audio\s*on)\b/.test(text)) {
+    } else if (/\b(unmute|sound\s*on|audio\s*on|satham\s*on|saththam\s*on|satham\s*podu|saththam\s*potu)\b/.test(text)) {
         controlDriveVolume('unmute');
-    } else if (/\b(mute|silence|silent)\b/.test(text)) {
+    } else if (/\b(mute|silence|silent|amaithi|amaidhi|satham\s*vendam|saththam\s*ventaam|satham\s*illa|saththam\s*illa|miyoot|miyut)\b/.test(text)) {
         controlDriveVolume('mute');
     } else if (volNumMatch) {
         controlDriveVolume('set', parseInt(volNumMatch[1], 10));
-    } else if (/\b(max\s*volume|full\s*volume|maximum\s*volume)\b/.test(text)) {
+    } else if (/\b(max\s*volume|full\s*volume|maximum\s*volume|full\s*satham|full\s*saththam)\b/.test(text)) {
         controlDriveVolume('max');
-    } else if (/\b(half\s*volume|medium\s*volume)\b/.test(text)) {
+    } else if (/\b(half\s*volume|medium\s*volume|paathi\s*satham|paathi\s*saththam)\b/.test(text)) {
         controlDriveVolume('half');
-    } else if (/\b(volume\s*up|increase\s*volume|louder|raise\s*volume|turn\s*up|sound\s*up|more\s*volume)\b/.test(text)) {
+    } else if (/\b(volume\s*up|increase\s*volume|louder|raise\s*volume|turn\s*up|sound\s*up|more\s*volume|satham\s*ethu|saththam\s*eththu|satham\s*kootu|saththam\s*koottu|satham\s*athigam|saththam\s*athikam|volume\s*ethu|volume\s*kootu|athigam\s*pannu|jasthi\s*pannu|konjam\s*ethu)\b/.test(text)) {
         controlDriveVolume('up');
-    } else if (/\b(volume\s*down|decrease\s*volume|softer|quieter|lower\s*volume|turn\s*down|sound\s*down|less\s*volume|low\s*volume)\b/.test(text)) {
+    } else if (/\b(volume\s*down|decrease\s*volume|softer|quieter|lower\s*volume|turn\s*down|sound\s*down|less\s*volume|low\s*volume|satham\s*kurai|saththam\s*kurai|satham\s*kammi|saththam\s*kammi|volume\s*kurai|volume\s*kammi|kammi\s*pannu|kurai|kuraichu)\b/.test(text)) {
         controlDriveVolume('down');
-    } else if (/\b(brighten|bright|full\s*brightness|screen\s*on|lights\s*on|dim\s*off)\b/.test(text)) {
+    } else if (/\b(brighten|bright|full\s*brightness|screen\s*on|lights\s*on|dim\s*off|velicham|velissam|velicham\s*ethu|brightness\s*ethu)\b/.test(text)) {
         brightenCarScreenNow();
         setVoiceBanner('✓ Screen Brightened', false);
-    } else if (/\b(dim|dark\s*screen|night\s*screen|low\s*brightness)\b/.test(text)) {
+    } else if (/\b(dim|dark\s*screen|night\s*screen|low\s*brightness|irutu|iruttu|dim\s*pannu)\b/.test(text)) {
         setWakeLock(true);
         setVoiceBanner('✓ Dim Mode On', false);
-    } else if (/\b(change\s*theme|next\s*theme|change\s*colou?r|switch\s*theme)\b/.test(text)) {
+    } else if (/\b(change\s*theme|next\s*theme|change\s*colou?r|switch\s*theme|colou?r\s*maathu|theme\s*maathu)\b/.test(text)) {
         cycleCarTheme();
-    } else if (/\b(ocean|blue|cyan)\s*(theme|colou?r)?\b/.test(text) && /\b(theme|colou?r)\b/.test(text)) {
+    } else if (/\b(ocean|blue|cyan|neelam)\b/.test(text) && /\b(theme|colou?r)\b/.test(text)) {
         applyCarTheme('ocean', true);
-    } else if (/\b(amber|gold|orange|yellow)\s*(theme|colou?r)?\b/.test(text) && /\b(theme|colou?r)\b/.test(text)) {
+    } else if (/\b(amber|gold|orange|yellow|manjal)\b/.test(text) && /\b(theme|colou?r)\b/.test(text)) {
         applyCarTheme('amber', true);
-    } else if (/\b(emerald|green)\s*(theme|colou?r)?\b/.test(text) && /\b(theme|colou?r)\b/.test(text)) {
+    } else if (/\b(emerald|green|pachai|passai)\b/.test(text) && /\b(theme|colou?r)\b/.test(text)) {
         applyCarTheme('emerald', true);
-    } else if (/\b(ruby|red|crimson)\s*(theme|colou?r)?\b/.test(text) && /\b(theme|colou?r)\b/.test(text)) {
+    } else if (/\b(ruby|red|crimson|sivappu|segappu)\b/.test(text) && /\b(theme|colou?r)\b/.test(text)) {
         applyCarTheme('ruby', true);
-    } else if (/\b(next|skip|forward)\b/.test(text)) {
+    } else if (/\b(next|skip|forward|adutha|aduthu|atuththa|atuththu|vera\s*paattu|maathu|maathunga|maaththu)\b/.test(text)) {
         playNext();
         setVoiceBanner(`✓ Next song`, false);
-    } else if (/\b(previous|prev|back|last)\b/.test(text)) {
+    } else if (/\b(previous|prev|back|last|munthaya|mundhaya|munthaiya|munaadi|pinnadi|thirumba)\b/.test(text)) {
         playPrev();
         setVoiceBanner(`✓ Previous song`, false);
-    } else if (/\b(pause|stop)\b/.test(text)) {
+    } else if (/\b(pause|stop|niruthu|niruththu|niruthunga|niruththunga|pothum|podhum|stop\s*pannu)\b/.test(text)) {
         if (!audio.paused) audio.pause();
         setVoiceBanner(`✓ Paused`, false);
-    } else if (/^(play|resume|start)(\s+(music|song|songs|audio|playback|my\s+music))?$/.test(text)) {
+    } else if (/^(play|resume|start|aarambi|aarampi|thodangu|thotangu)(\s+(music|song|songs|audio|playback|my\s+music|paattu|paadal|paatal|pannu))?$/.test(text) || /^(paattu|paadal|paatal|music)\s*(podu|potu|podunga|potunga|play\s*pannu|vaasi)$/.test(text)) {
         if (!currentSongId && allSongs.length > 0) {
             startDriveVibePlaylist(getTimeOfDayDriveVibe());
         } else if (audio.paused) {
             togglePlayPause();
         }
         setVoiceBanner(`✓ Playing`, false);
-    } else if (/\b(morning)\b/.test(text)) {
+    } else if (/\b(morning|kaalai)\b/.test(text)) {
         startDriveVibePlaylist('Morning Drive');
         setVoiceBanner(`✓ Morning Drive`, false);
-    } else if (/\b(afternoon)\b/.test(text)) {
+    } else if (/\b(afternoon|madhiyam|mathiyam)\b/.test(text)) {
         startDriveVibePlaylist('Afternoon Drive');
         setVoiceBanner(`✓ Afternoon Drive`, false);
-    } else if (/\b(night)\b/.test(text)) {
+    } else if (/\b(night|iravu)\b/.test(text)) {
         startDriveVibePlaylist('Night Drive');
         setVoiceBanner(`✓ Night Drive`, false);
-    } else if (/\b(solo)\b/.test(text)) {
+    } else if (/\b(solo|thani|thaniya)\b/.test(text)) {
         startDriveVibePlaylist('Solo Drive');
         setVoiceBanner(`✓ Solo Drive`, false);
-    } else if (/\b(retro|old|classic)\b/.test(text)) {
+    } else if (/\b(retro|old|classic|pazhaya|pazhaiya|palaya|palaiya)\b/.test(text)) {
         startDriveVibePlaylist('Retro Classics');
         setVoiceBanner(`✓ Retro Classics`, false);
-    } else if (/\b(mass|kuthu|dance)\b/.test(text)) {
+    } else if (/\b(mass|kuthu|kuththu|dance|aattam)\b/.test(text)) {
         startDriveVibePlaylist('Mass & Kuthu');
         setVoiceBanner(`✓ Mass & Kuthu`, false);
-    } else if (/\b(chill|melody|melodies)\b/.test(text)) {
+    } else if (/\b(chill|melody|melodies|melodi|amaithiyaana)\b/.test(text)) {
         startDriveVibePlaylist('Chill');
         setVoiceBanner(`✓ Chill Vibes`, false);
-    } else if (/\b(like|favorite|favourite|heart)\b/.test(text)) {
+    } else if (/\b(like|favorite|favourite|heart|pidichirukku|pitissirukku|pidicha)\b/.test(text)) {
         if (currentSongId) { toggleLike(currentSongId); updateCarModeUI(); }
         setVoiceBanner(`✓ Updated Favorites`, false);
-    } else if (/\b(shuffle)\b/.test(text)) {
+    } else if (/\b(shuffle|kalakki)\b/.test(text)) {
         isShuffle = !isShuffle;
         updateControlStyles();
         updateCarModeUI();
         savePlaybackState();
         setVoiceBanner(`✓ Shuffle ${isShuffle ? 'On' : 'Off'}`, false);
     } else {
-        // Smart Tamil/English phonetic + fuzzy voice search across song title, movie/album, artist, actor & composer
+        // Smart Tamil/Tanglish/English phonetic + fuzzy voice search across song title, movie/album, artist, actor & composer
         const normalizePhonetic = (str) => {
             return (str || '')
                 .toLowerCase()
@@ -2745,7 +2787,11 @@ function handleVoiceCommand(rawText) {
             'of', 'from', 'by', 'via', 'in', 'for', 'with', 'song', 'songs', 'music',
             'track', 'tracks', 'album', 'movie', 'film', 'artist', 'singer', 'actor',
             'composer', 'director', 'hits', 'hit', 'best', 'top', 'please', 'me', 'some',
-            'certain', 'specific', 'playlist', 'all'
+            'certain', 'specific', 'playlist', 'all',
+            // Natural Tamil / Tanglish filler words (including direct tamilToLatin forms)
+            'paattu', 'pattu', 'paatu', 'paadal', 'paatal', 'paadalgal', 'paatalkal', 'padal', 'padam', 'patam', 'cinema',
+            'podu', 'potu', 'podunga', 'potunga', 'poda', 'pota', 'pannu', 'pannunga', 'keka', 'kelu', 'kekanum',
+            'vaasi', 'oru', 'enna', 'nalla', 'super', 'konjam', 'inga', 'adhu'
         ]);
 
         const ALIASES = {
@@ -2758,7 +2804,23 @@ function handleVoiceCommand(rawText) {
             'gvp': 'prakash',
             'u1': 'yuvan',
             'ysr': 'yuvan',
-            'sk': 'sivakarthikeyan'
+            'sk': 'sivakarthikeyan',
+            'thalapathy': 'vijay',
+            'thalapathi': 'vijay',
+            'thala': 'ajith',
+            'superstar': 'rajinikanth',
+            'rajini': 'rajinikanth',
+            'ilayaraja': 'ilaiyaraaja',
+            'ilaiyaraja': 'ilaiyaraaja',
+            'raja': 'ilaiyaraaja',
+            'rahman': 'rahman',
+            'raguman': 'rahman',
+            'sivaji': 'sivaji',
+            'shivaji': 'sivaji',
+            'mgr': 'mgr',
+            'emjiyar': 'mgr',
+            'gemini': 'gemini',
+            'jemini': 'gemini'
         };
 
         const rawTokens = text
