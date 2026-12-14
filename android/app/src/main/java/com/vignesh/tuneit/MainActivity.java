@@ -242,17 +242,20 @@ public class MainActivity extends BridgeActivity implements RecognitionListener 
         });
     }
 
-    private void pauseVoskWakeWord() {
+    private void releaseVoskMic() {
+        // CRITICAL for Samsung S24 / Android 14+: setPause(true) keeps AudioRecord open & locked,
+        // which blocks SpeechRecognizer from hearing anything! We must stop() & shutdown() SpeechService
+        // to release the mic hardware (voskModel stays cached in RAM so restart takes <20ms).
         if (voskSpeechService != null) {
-            try { voskSpeechService.setPause(true); } catch (Exception ignored) {}
+            try { voskSpeechService.stop(); } catch (Exception ignored) {}
+            try { voskSpeechService.shutdown(); } catch (Exception ignored) {}
+            voskSpeechService = null;
         }
     }
 
     private void resumeVoskWakeWord() {
         if (!handsFreeEnabled || commandListening) return;
-        if (voskSpeechService != null) {
-            try { voskSpeechService.setPause(false); } catch (Exception ignored) {}
-        } else if (voskModel != null) {
+        if (voskSpeechService == null && voskModel != null) {
             startVoskService();
         }
     }
@@ -260,11 +263,7 @@ public class MainActivity extends BridgeActivity implements RecognitionListener 
     private void stopVoskWakeWord() {
         runOnUiThread(() -> {
             handsFreeEnabled = false;
-            if (voskSpeechService != null) {
-                try { voskSpeechService.stop(); } catch (Exception ignored) {}
-                try { voskSpeechService.shutdown(); } catch (Exception ignored) {}
-                voskSpeechService = null;
-            }
+            releaseVoskMic();
         });
     }
 
@@ -281,12 +280,12 @@ public class MainActivity extends BridgeActivity implements RecognitionListener 
         if (now - lastWakeTriggerMs < 2500L) return;
         lastWakeTriggerMs = now;
 
-        // Wake word detected! Pause Vosk, chime once, brighten screen, and listen for ONE command (no popup!)
-        pauseVoskWakeWord();
+        // Release Vosk mic hardware completely, chime once, then start 1-shot command recognizer after 200ms!
+        releaseVoskMic();
         runOnUiThread(() -> {
             playTone("wake");
             dispatchGesture("wake_word_ready");
-            startHeadlessOneShotCommand();
+            mainHandler.postDelayed(this::startHeadlessOneShotCommand, 200L);
         });
     }
 
@@ -314,64 +313,77 @@ public class MainActivity extends BridgeActivity implements RecognitionListener 
             }
             if (commandListening) return;
             commandListening = true;
-            pauseVoskWakeWord();
-            destroyCommandRecognizer();
 
-            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-                finishOneShotCommand("");
-                return;
-            }
-
-            try {
-                commandRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
-                commandRecognizer.setRecognitionListener(new android.speech.RecognitionListener() {
-                    @Override public void onReadyForSpeech(Bundle params) {}
-                    @Override public void onBeginningOfSpeech() {}
-                    @Override public void onRmsChanged(float rmsdB) {}
-                    @Override public void onBufferReceived(byte[] buffer) {}
-                    @Override public void onEndOfSpeech() {}
-                    @Override public void onPartialResults(Bundle partialResults) {}
-                    @Override public void onEvent(int eventType, Bundle params) {}
-
-                    @Override
-                    public void onResults(Bundle results) {
-                        String spoken = "";
-                        if (results != null) {
-                            ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                            if (matches != null && !matches.isEmpty()) {
-                                spoken = matches.get(0);
-                            }
-                        }
-                        finishOneShotCommand(spoken);
-                    }
-
-                    @Override
-                    public void onError(int error) {
-                        // Auto-close silently — NEVER leave a "Try again" popup stuck on screen!
-                        finishOneShotCommand("");
-                    }
-                });
-
-                Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
-                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
-                intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
-                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1300L);
-                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 900L);
-                commandRecognizer.startListening(intent);
-
-                // Hard 6-second safety timeout so listening ALWAYS closes automatically
-                commandTimeoutRunnable = () -> {
-                    if (commandListening) {
-                        finishOneShotCommand("");
-                    }
-                };
-                mainHandler.postDelayed(commandTimeoutRunnable, 6000L);
-            } catch (Exception e) {
-                finishOneShotCommand("");
+            // If Vosk still holds mic (e.g. user tapped Mic button while Hey Tune is ON), release it first
+            if (voskSpeechService != null) {
+                releaseVoskMic();
+                mainHandler.postDelayed(this::beginCommandRecognitionNow, 200L);
+            } else {
+                beginCommandRecognitionNow();
             }
         });
+    }
+
+    private void beginCommandRecognitionNow() {
+        if (!commandListening) return;
+        destroyCommandRecognizer();
+
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            finishOneShotCommand("");
+            return;
+        }
+
+        try {
+            commandRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            commandRecognizer.setRecognitionListener(new android.speech.RecognitionListener() {
+                @Override
+                public void onReadyForSpeech(Bundle params) {
+                    dispatchGesture("command_mic_ready");
+                }
+                @Override public void onBeginningOfSpeech() {}
+                @Override public void onRmsChanged(float rmsdB) {}
+                @Override public void onBufferReceived(byte[] buffer) {}
+                @Override public void onEndOfSpeech() {}
+                @Override public void onPartialResults(Bundle partialResults) {}
+                @Override public void onEvent(int eventType, Bundle params) {}
+
+                @Override
+                public void onResults(Bundle results) {
+                    String spoken = "";
+                    if (results != null) {
+                        ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        if (matches != null && !matches.isEmpty()) {
+                            spoken = matches.get(0);
+                        }
+                    }
+                    finishOneShotCommand(spoken);
+                }
+
+                @Override
+                public void onError(int error) {
+                    finishOneShotCommand("");
+                }
+            });
+
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L);
+            commandRecognizer.startListening(intent);
+
+            // Hard 7-second safety timeout so listening ALWAYS closes automatically
+            commandTimeoutRunnable = () -> {
+                if (commandListening) {
+                    finishOneShotCommand("");
+                }
+            };
+            mainHandler.postDelayed(commandTimeoutRunnable, 7000L);
+        } catch (Exception e) {
+            finishOneShotCommand("");
+        }
     }
 
     private void destroyCommandRecognizer() {
@@ -506,7 +518,7 @@ public class MainActivity extends BridgeActivity implements RecognitionListener 
     public class Tune4meNativeBridge {
         @JavascriptInterface
         public String getAppVersion() {
-            return "3.2";
+            return "3.3";
         }
 
         @JavascriptInterface
@@ -542,7 +554,7 @@ public class MainActivity extends BridgeActivity implements RecognitionListener 
         public void speakConfirmation(final String message) {
             runOnUiThread(() -> {
                 if (!ttsReady || tts == null || message == null || message.trim().isEmpty()) return;
-                pauseVoskWakeWord();
+                releaseVoskMic();
                 Bundle params = new Bundle();
                 params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.85f);
                 tts.speak(message.trim(), TextToSpeech.QUEUE_FLUSH, params, "tune4me_ack_" + SystemClock.elapsedRealtime());

@@ -2651,19 +2651,16 @@ function speakVoiceAck(bannerMsg) {
             spoken = `Seri, intha oorla top rated ${target} Google Maps-la kaamikkiren`;
         } else if (low.startsWith('distance:')) {
             const dest = clean.replace(/^distance:\s*/i, '').trim();
-            const fuelNote = (carFuelRangeKm === 0 && /petrol|diesel|fuel|bunk|pump/i.test(dest))
-                ? ' Fuel range evalo km irukku-nu sollunga, save pannikkiren.'
-                : '';
-            spoken = `Seri, ${dest} evalo dhooram-nu Google Maps-la kaamikkiren.${fuelNote}`;
+            spoken = `Seri, ${dest} evalo dhooram-nu Google Maps-la kaamikkiren`;
         } else if (low.startsWith('altroute:')) {
             const dest = clean.replace(/^altroute:\s*/i, '').trim();
             spoken = `Seri, Honda City-ku safe-aana main road alternative routes ${dest}-ku kaamikkiren`;
         } else if (low.startsWith('map:')) {
             const dest = clean.replace(/^map:\s*/i, '').trim();
-            const fuelPrompt = carFuelRangeKm === 0
-                ? ' Fuel range evalo km irukku-nu sollunga, diesel stop plan pannalam.'
-                : (carFuelRangeKm < 100 ? ` Fuel range ${carFuelRangeKm} km thaan irukku, vazhila diesel fill pannunga.` : '');
-            spoken = `Seri, ${dest}-ku Google Maps open pannuren.${fuelPrompt}`;
+            const fuelWarn = (carFuelRangeKm > 0 && carFuelRangeKm < 100)
+                ? ` Fuel range ${carFuelRangeKm} km thaan irukku, vazhila diesel fill pannunga.`
+                : '';
+            spoken = `Seri, ${dest}-ku Google Maps open pannuren.${fuelWarn}`;
         } else if (low.startsWith('theme:')) spoken = clean.replace(/^theme:\s*/i, '') + ' theme maathitten';
         else if (low.startsWith('playing ')) {
             const target = clean.replace(/^playing\s+/i, '').replace(/\s*\(\d+\s+songs?\)/i, '').replace(/["']/g, '').trim();
@@ -2788,7 +2785,10 @@ window.__tune4meGesture = function(gesture) {
         setVoiceBanner(audio.paused ? '✓ Wave Hold: Paused' : '✓ Wave Hold: Playing', false);
     } else if (gesture === 'wake_word_ready') {
         brightenDimTemporarily();
-        setVoiceBanner('Hey Tune listening... say a command', true);
+        setVoiceBanner('Hey Tune heard! Opening mic...', true);
+    } else if (gesture === 'command_mic_ready') {
+        brightenDimTemporarily();
+        setVoiceBanner('🎤 Speak your command now...', true);
     }
 };
 
@@ -2941,9 +2941,9 @@ function handleVoiceCommand(rawText) {
         return;
     }
 
-    // 2. Save diesel fuel range in km ("fuel range 120 km", "diesel 80 km", "range 200")
+    // 2. Save diesel fuel range in km ("fuel range 120 km", "diesel 80 km", "120 km", "150 km irukku")
     const fuelRangeMatch = text.match(/\b(?:fuel\s*range|diesel\s*range|diesel|fuel|range)\s*(?:is\s*|around\s*|about\s*)?(\d{2,4})\s*(?:km|kms|kilometer|kilometers)?\b/)
-        || text.match(/\b(\d{2,4})\s*(?:km|kms)\s*(?:fuel|diesel|range)\b/);
+        || text.match(/\b(\d{2,4})\s*(?:km|kms|kilometer|kilometers)\b/);
     if (fuelRangeMatch) {
         carFuelRangeKm = parseInt(fuelRangeMatch[1], 10) || 0;
         localStorage.setItem('tuneit_fuel_range_km', String(carFuelRangeKm));
