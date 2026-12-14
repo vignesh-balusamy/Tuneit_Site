@@ -2619,17 +2619,51 @@ function speakVoiceAck(bannerMsg) {
         else if (low.startsWith('roadsafe:')) {
             const dest = clean.replace(/^roadsafe:\s*/i, '').trim();
             spoken = dest
-                ? `Night drive-ku main highway choose pannunga, interior shortcut avoid pannunga. ${dest}-ku main route and traffic Google Maps-la kaamikkiren, safe-aa drive pannunga`
-                : 'Night drive-ku main highway choose pannunga, unlit interior shortcut avoid pannunga. High beam careful-aa use pannunga, safe-aa drive pannunga';
+                ? `Honda City low ground clearance-ku night drive-la main NH highway choose pannunga, interior shortcut avoid pannunga. ${dest}-ku main route and traffic Google Maps-la kaamikkiren, safe-aa drive pannunga`
+                : 'Honda City low ground clearance-ku night drive-la main highway choose pannunga, unlit interior shortcut avoid pannunga. Safe-aa drive pannunga';
+        } else if (low.startsWith('roadcond:')) {
+            const dest = clean.replace(/^roadcond:\s*/i, '').trim();
+            const fuelNote = carFuelRangeKm > 0
+                ? (carFuelRangeKm < 100 ? ` Fuel range ${carFuelRangeKm} km thaan irukku, mudhalla highway diesel bunk-la fill pannunga.` : ` Fuel range ${carFuelRangeKm} km comfortable-aa irukku.`)
+                : ' Fuel range evalo km irukku-nu sollunga, diesel stop plan pannalam.';
+            spoken = `Honda City 2014 diesel low ground clearance-ku main highway road best-aa irukkum, village speed breakers-la slow-aa cross-aa ponga.${fuelNote}` + (dest ? ` ${dest}-ku live traffic route kaamikkiren` : '');
+        } else if (low.startsWith('tourist:')) {
+            const fuelNote = carFuelRangeKm > 0
+                ? (carFuelRangeKm < 100 ? ` Fuel range ${carFuelRangeKm} km kammiya irukku, vazhila diesel bunk-la fill pannunga.` : '')
+                : ' Fuel range evalo km irukku-nu sollunga, athukku etha maari suggest pannuren.';
+            spoken = `Honda City low ground clearance-ku main road access irukkura top rated tourist spots Google Maps-la kaamikkiren.${fuelNote}`;
+        } else if (low.startsWith('fuelset:')) {
+            const km = clean.replace(/^fuelset:\s*/i, '').trim();
+            const kmNum = parseInt(km, 10) || 0;
+            spoken = kmNum < 100
+                ? `Diesel range ${kmNum} km save pannitten. Range kammiya irukku, pakkathula highway diesel bunk Google Maps-la kaamikkiren`
+                : `Super, diesel range ${kmNum} km save pannitten. Long drive-ku comfortable-aa irukku!`;
+        } else if (low.startsWith('mapopen:')) {
+            const dest = clean.replace(/^mapopen:\s*/i, '').trim();
+            spoken = dest ? `Seri, ${dest}-ku live navigation on pannuren` : 'Seri, Google Maps open pannuren';
+        } else if (low.startsWith('mapclose:')) {
+            spoken = 'Seri, Tune4me driving screen-la irukkom';
+        } else if (low.startsWith('homelearn:')) {
+            const place = clean.replace(/^homelearn:\s*/i, '').trim();
+            spoken = `Seri, unga veedu ${place}-nu remember pannitten. Next time veetukku map kaami-nu sonna pothum`;
+        } else if (low.startsWith('food:')) {
+            const target = clean.replace(/^food:\s*/i, '').trim();
+            spoken = `Seri, intha oorla top rated ${target} Google Maps-la kaamikkiren`;
         } else if (low.startsWith('distance:')) {
             const dest = clean.replace(/^distance:\s*/i, '').trim();
-            spoken = `Seri, ${dest} evalo dhooram-nu Google Maps-la kaamikkiren`;
+            const fuelNote = (carFuelRangeKm === 0 && /petrol|diesel|fuel|bunk|pump/i.test(dest))
+                ? ' Fuel range evalo km irukku-nu sollunga, save pannikkiren.'
+                : '';
+            spoken = `Seri, ${dest} evalo dhooram-nu Google Maps-la kaamikkiren.${fuelNote}`;
         } else if (low.startsWith('altroute:')) {
             const dest = clean.replace(/^altroute:\s*/i, '').trim();
-            spoken = `Seri, ${dest}-ku vera vazhi and shortcut kaamikkiren`;
+            spoken = `Seri, Honda City-ku safe-aana main road alternative routes ${dest}-ku kaamikkiren`;
         } else if (low.startsWith('map:')) {
             const dest = clean.replace(/^map:\s*/i, '').trim();
-            spoken = `Seri, ${dest}-ku Google Maps open pannuren`;
+            const fuelPrompt = carFuelRangeKm === 0
+                ? ' Fuel range evalo km irukku-nu sollunga, diesel stop plan pannalam.'
+                : (carFuelRangeKm < 100 ? ` Fuel range ${carFuelRangeKm} km thaan irukku, vazhila diesel fill pannunga.` : '');
+            spoken = `Seri, ${dest}-ku Google Maps open pannuren.${fuelPrompt}`;
         } else if (low.startsWith('theme:')) spoken = clean.replace(/^theme:\s*/i, '') + ' theme maathitten';
         else if (low.startsWith('playing ')) {
             const target = clean.replace(/^playing\s+/i, '').replace(/\s*\(\d+\s+songs?\)/i, '').replace(/["']/g, '').trim();
@@ -2659,17 +2693,46 @@ function speakVoiceAck(bannerMsg) {
         else if (low.startsWith('roadsafe:')) {
             const dest = clean.replace(/^roadsafe:\s*/i, '').trim();
             spoken = dest
-                ? `For night driving, stick to well-lit main highways and avoid rural shortcuts. Showing live route and traffic to ${dest} on Google Maps. Drive safe!`
-                : 'For night driving, stick to well-lit main highways, avoid unlit rural shortcuts, and keep your speed steady. Drive safe!';
+                ? `For your Honda City low ground clearance at night, stick to well-lit main highways and avoid rural shortcuts. Showing live route and traffic to ${dest} on Google Maps. Drive safe!`
+                : 'For your Honda City low ground clearance at night, stick to well-lit main highways and avoid unlit rural shortcuts. Drive safe!';
+        } else if (low.startsWith('roadcond:')) {
+            const dest = clean.replace(/^roadcond:\s*/i, '').trim();
+            const fuelNote = carFuelRangeKm > 0
+                ? (carFuelRangeKm < 100 ? ` Your diesel range is low at ${carFuelRangeKm} km, please refuel on the highway first.` : ` Your diesel range of ${carFuelRangeKm} km looks good.`)
+                : ' Tell me your current fuel range in km so I can plan highway diesel stops.';
+            spoken = `For your 2014 Honda City Diesel, stick to main highways and take tall speed breakers slowly at an angle.${fuelNote}` + (dest ? ` Showing live route to ${dest}.` : '');
+        } else if (low.startsWith('tourist:')) {
+            const fuelNote = carFuelRangeKm === 0 ? ' Tell me your fuel range in km so I can factor in diesel stops.' : '';
+            spoken = `Showing top rated, paved-road tourist spots suitable for your Honda City low ground clearance on Google Maps.${fuelNote}`;
+        } else if (low.startsWith('fuelset:')) {
+            const km = clean.replace(/^fuelset:\s*/i, '').trim();
+            const kmNum = parseInt(km, 10) || 0;
+            spoken = kmNum < 100
+                ? `Saved ${kmNum} km diesel range. That is getting low, showing nearest highway diesel pumps on Google Maps.`
+                : `Saved ${kmNum} km diesel range. You are all set for a smooth drive!`;
+        } else if (low.startsWith('mapopen:')) {
+            const dest = clean.replace(/^mapopen:\s*/i, '').trim();
+            spoken = dest ? `Starting live navigation to ${dest}` : 'Opening Google Maps';
+        } else if (low.startsWith('mapclose:')) {
+            spoken = 'Back on Tune4me driving mode';
+        } else if (low.startsWith('homelearn:')) {
+            const place = clean.replace(/^homelearn:\s*/i, '').trim();
+            spoken = `Got it, I remembered your home as ${place}`;
+        } else if (low.startsWith('food:')) {
+            const target = clean.replace(/^food:\s*/i, '').trim();
+            spoken = `Showing top rated ${target} nearby on Google Maps`;
         } else if (low.startsWith('distance:')) {
             const dest = clean.replace(/^distance:\s*/i, '').trim();
             spoken = `Checking how far ${dest} is on Google Maps`;
         } else if (low.startsWith('altroute:')) {
             const dest = clean.replace(/^altroute:\s*/i, '').trim();
-            spoken = `Showing alternate routes and shortcuts to ${dest}`;
+            spoken = `Showing safer main-road alternate routes to ${dest} for your Honda City`;
         } else if (low.startsWith('map:')) {
             const dest = clean.replace(/^map:\s*/i, '').trim();
-            spoken = `Opening Google Maps to ${dest}`;
+            const fuelPrompt = carFuelRangeKm === 0
+                ? ' What is your current fuel range in km?'
+                : (carFuelRangeKm < 100 ? ` Heads up, fuel range is only ${carFuelRangeKm} km.` : '');
+            spoken = `Opening Google Maps to ${dest}.${fuelPrompt}`;
         } else if (low.startsWith('theme:')) spoken = 'Switching to ' + clean.replace(/^theme:\s*/i, '');
         else if (low.startsWith('playing ')) {
             const isPlural = /\(\d+\s+songs\)/i.test(clean);
@@ -2769,26 +2832,52 @@ function tamilToLatin(input) {
     return out;
 }
 
+const CAR_PROFILE = {
+    model: 'Honda City 2014 Diesel',
+    groundClearanceMm: 165,
+    lowGroundClearance: true,
+    fuelType: 'diesel'
+};
 let lastNavDestination = localStorage.getItem('tuneit_last_nav_dest') || '';
+let carFuelRangeKm = parseInt(localStorage.getItem('tuneit_fuel_range_km') || '0', 10) || 0;
+let savedHomePlace = localStorage.getItem('tuneit_home_place') || '';
+
+function recordVoiceLearning(phrase, intent) {
+    try {
+        const hist = JSON.parse(localStorage.getItem('tuneit_voice_memory') || '[]');
+        hist.unshift({ phrase, intent, ts: Date.now() });
+        localStorage.setItem('tuneit_voice_memory', JSON.stringify(hist.slice(0, 60)));
+    } catch (e) {}
+}
 
 function parseMapVoiceCommand(text) {
-    const isAltRoute = /\b(short\s*cut|shortcut|alternate\s*route|other\s*route|another\s*route|better\s*road|good\s*road|nalla\s*road|vera\s*vazhi|veru\s*vazhi|vera\s*road|veru\s*ethanchum|veru\s*ethachum|vera\s*ethachum|traffic)\b/.test(text);
+    const isAltRoute = /\b(short\s*cut|shortcut|alternat(?:e|ive)\s*route|other\s*route|another\s*route|better\s*road|good\s*road|nalla\s*road|vera\s*vazhi|veru\s*vazhi|vera\s*road|veru\s*ethanchum|veru\s*ethachum|vera\s*ethachum|traffic)\b/.test(text);
     const isDistance = /\b(evalo\s*dhooram|evalo\s*thooram|evlo\s*dhooram|evlo\s*thooram|evvalavu\s*thooram|dhooram|thooram|how\s*far|distance|eta|how\s*long)\b/.test(text);
-    const isPoi = /\b(petrol\s*pump|petrol\s*bunk|fuel\s*station|gas\s*station|ev\s*charger|charging\s*station|hospital|pharmacy|medical|restaurant|hotel|tea\s*kadai|tea\s*shop|coffee\s*shop|toll\s*plaza|toll|atm|mechanic|puncture\s*shop|restroom|toilet)\b/.test(text);
+    const isPoi = /\b(petrol\s*pump|petrol\s*bunk|diesel\s*pump|diesel\s*bunk|fuel\s*station|gas\s*station|ev\s*charger|charging\s*station|hospital|pharmacy|medical|restaurant|hotel|tea\s*kadai|tea\s*shop|coffee\s*shop|toll\s*plaza|toll|atm|mechanic|puncture\s*shop|restroom|toilet)\b/.test(text);
     const isMapIntent = isAltRoute || isDistance || isPoi || /\b(map|maps|google\s*map|google\s*maps|mep|navigate|navigation|directions?|route|vazhi|vali|way\s*to|take\s*me\s*to|go\s*to|drive\s*to|nearest|nearby|pakathula|pakkathula|pakkaththula)\b/.test(text);
     if (!isMapIntent) return null;
+
+    // Handle "take me home" / "veetukku map kaami" using learned home place
+    if (savedHomePlace && /\b(home|veetukku|veettukku|veedu)\b/.test(text)) {
+        return { destination: savedHomePlace, isNearby: false, isAltRoute, isDistance };
+    }
 
     const isNearby = !isAltRoute && (isPoi || /\b(nearest|nearby|near\s*me|pakathula|pakkathula|pakkaththula)\b/.test(text));
 
     // Strip English, Tanglish & Tamil navigation wrapper phrases to isolate the destination cleanly
     let dest = text
         .replace(/\b(from\s+here|here\s+to|ingirundhu|ingiurunthu|ingirunthu|ingkirunthu|inkirunthu|inga\s*irundhu|inga\s*irunthu|starting\s+from\s+here)\b/g, ' ')
-        .replace(/\b(open|show|start|give|find|search|please|me|the|a|an|for|to|in|on|is|are|there|any|other|another|better|good|alternate|how|far|long|distance|eta)\b/g, ' ')
+        .replace(/\b(open|show|start|give|find|search|please|me|the|a|an|for|to|in|on|is|are|there|any|other|another|better|good|alternate|alternative|how|far|long|distance|eta)\b/g, ' ')
         .replace(/\b(google\s*maps?|maps?|mep|navigation|navigate|directions?|route|routes|road|roads|short\s*cut|shortcut|traffic|way|take|go|drive)\b/g, ' ')
         .replace(/\b(nearest|nearby|near|pakathula|pakkathula|pakkaththula)\b/g, ' ')
-        .replace(/\b(kaami|kaamunga|kaattu|kaattunga|vazhi|vali|podu|potu|podunga|potunga|poganum|ponum|po|la|ku|kku|veru|vera|ethanchum|ethachum|edhavadhu|nalla|irukka|iruka|irukkaa|innom|innum|evalo|evlo|evvalavu|dhooram|thooram|dhoram|irukku|engirukku|enga)\b/g, ' ')
+        .replace(/\b(kaami|kaamunga|kaattu|kaattunga|vazhi|vali|podu|potu|podunga|potunga|poganum|ponum|po|la|ku|kku|veru|vera|ethanchum|ethachum|edhavadhu|nalla|irukka|iruka|irukkaa|innom|innum|evalo|evlo|evvalavu|dhooram|thooram|dhoram|irukku|engirukku|enga|enna)\b/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
+
+    // For Honda City 2014 Diesel, prefer Highway Diesel Pumps when searching fuel
+    if (isNearby && /\b(petrol|fuel|gas)\b/i.test(dest) && !/\bdiesel\b/i.test(dest)) {
+        dest = 'highway diesel petrol bunk';
+    }
 
     if ((!dest || dest.length < 2) && (isAltRoute || isDistance) && lastNavDestination) {
         return { destination: lastNavDestination, isNearby: false, isAltRoute, isDistance };
@@ -2831,7 +2920,7 @@ function handleVoiceCommand(rawText) {
     // Transliterate Tamil Unicode if present, while preserving English/Tanglish
     let text = tamilToLatin(originalText).trim().toLowerCase();
     // Detect if user spoke in Tamil or Tanglish so Tune4me replies in the matching language!
-    lastVoiceWasTamil = hasTamilScript || /\b(paattu|pattu|paatu|paadal|podu|potu|pannu|pannunga|satham|saththam|adutha|atuththa|munthaya|niruthu|niruththu|maathu|velicham|velissam|iruttu|pazhaya|pazhaiya|kuthu|kuththu|kaalai|madhiyam|iravu|romba|kekala|theriyala|semma|veetukku|vendam|kammi|kurai|ethu|kootu|pidichirukku|moodu|ingirundhu|ingiurunthu|ingirunthu|kaami|vazhi|pakathula|pakkathula|intha|indha|irukka|ethanchum|evalo|evlo|dhooram|thooram|innom|innum)\b/.test(text);
+    lastVoiceWasTamil = hasTamilScript || /\b(paattu|pattu|paatu|paadal|podu|potu|pannu|pannunga|satham|saththam|adutha|atuththa|munthaya|niruthu|niruththu|maathu|velicham|velissam|iruttu|pazhaya|pazhaiya|kuthu|kuththu|kaalai|madhiyam|iravu|romba|kekala|theriyala|semma|veetukku|vendam|kammi|kurai|ethu|kootu|pidichirukku|moodu|ingirundhu|ingiurunthu|ingirunthu|kaami|vazhi|vali|valila|pora|pakathula|pakkathula|intha|indha|itha|irukka|irukumma|irukuma|ethanchum|ethachum|evalo|evlo|dhooram|thooram|innom|innum|sappuda|sapda|saapda|saapadu|oorla|naall|nalla|nalls|nallairuukkum|sollu|vai|via|enna|veedu)\b/.test(text);
 
     // Strip wake-word prefixes (English, Tanglish & Tamil variants)
     text = text.replace(/^(hey|hay|he|ok|okay|hi|hello|a)\s+(tune4me|tune\s*for\s*me|tune\s*it|tune\s*me|tune|toon|june|tube|twin|soon|tume)\b[\s,]*/i, '')
@@ -2842,9 +2931,75 @@ function handleVoiceCommand(rawText) {
         return;
     }
 
-    // Night driving road safety check (English, Tamil & Tanglish)
+    // 1. Learn / save Home location ("remember home is Trichy", "en veedu Aranthangi")
+    const homeLearnMatch = text.match(/\b(?:remember\s+home\s+(?:is\s+)?|save\s+home\s+(?:as\s+)?|en\s+veedu\s+|my\s+home\s+is\s+)(.+)$/);
+    if (homeLearnMatch && homeLearnMatch[1].trim().length >= 2) {
+        savedHomePlace = homeLearnMatch[1].trim().replace(/\b\w/g, c => c.toUpperCase());
+        localStorage.setItem('tuneit_home_place', savedHomePlace);
+        recordVoiceLearning(originalText, 'homelearn');
+        setVoiceBanner(`✓ HomeLearn: ${savedHomePlace}`, false);
+        return;
+    }
+
+    // 2. Save diesel fuel range in km ("fuel range 120 km", "diesel 80 km", "range 200")
+    const fuelRangeMatch = text.match(/\b(?:fuel\s*range|diesel\s*range|diesel|fuel|range)\s*(?:is\s*|around\s*|about\s*)?(\d{2,4})\s*(?:km|kms|kilometer|kilometers)?\b/)
+        || text.match(/\b(\d{2,4})\s*(?:km|kms)\s*(?:fuel|diesel|range)\b/);
+    if (fuelRangeMatch) {
+        carFuelRangeKm = parseInt(fuelRangeMatch[1], 10) || 0;
+        localStorage.setItem('tuneit_fuel_range_km', String(carFuelRangeKm));
+        recordVoiceLearning(originalText, 'fuelset');
+        setVoiceBanner(`✓ FuelSet: ${carFuelRangeKm}`, false);
+        if (carFuelRangeKm > 0 && carFuelRangeKm < 100) {
+            setTimeout(() => launchVoiceNavigation('highway diesel petrol bunk', true, false), 1400);
+        }
+        return;
+    }
+
+    // 3. Map Close / Exit Map ("map close pannu", "exit map", "close map")
+    if (/\b(map\s*close|close\s*map|exit\s*map|map\s*moodu|map\s*off)\b/.test(text) || /^exit\s*it$/.test(text)) {
+        recordVoiceLearning(originalText, 'mapclose');
+        setVoiceBanner('✓ MapClose:', false);
+        return;
+    }
+
+    // 4. Map On / Start Navigation ("map on la vai", "map on la via", "navigation sollu", "open map")
+    if (/\b(map\s*on\s*la|map\s*on\b|open\s*map|navigation\s*sollu|start\s*navigation)\b/.test(text)) {
+        const dest = lastNavDestination || savedHomePlace || '';
+        recordVoiceLearning(originalText, 'mapopen');
+        setVoiceBanner(`✓ MapOpen: ${dest}`, false);
+        setTimeout(() => {
+            if (dest) launchVoiceNavigation(dest, false, false);
+            else launchVoiceNavigation('nearby highway', true, false);
+        }, 700);
+        return;
+    }
+
+    // 5. Tourist spots along the way (with Honda City 2014 Diesel low-ground-clearance + fuel awareness)
+    if (/\b(tourist|sightseeing|visiting\s*place|places\s*to\s*visit|attractions?|pora\s*valila|pora\s*vazhila|on\s*the\s*way)\b/.test(text) && /\b(tourist|spot|place|sightseeing|attraction|rated|temple|beach|viewpoint)\b/.test(text)) {
+        const query = lastNavDestination
+            ? `top rated tourist places near ${lastNavDestination}`
+            : 'top rated tourist attractions near me';
+        recordVoiceLearning(originalText, 'tourist');
+        setVoiceBanner(`✓ Tourist: ${lastNavDestination || 'Nearby'}`, false);
+        setTimeout(() => launchVoiceNavigation(query, true, false), 1200);
+        return;
+    }
+
+    // 6. Road quality / Honda City low-ground-clearance check ("road nalla irukumma", "is road good", "potholes")
+    if (/\b(road\s*nalla|nalla\s*irukumma|nalla\s*irukuma|road\s*good|road\s*condition|potholes?|speed\s*breakers?|ground\s*clearance)\b/.test(text)) {
+        const dest = lastNavDestination || '';
+        recordVoiceLearning(originalText, 'roadcond');
+        setVoiceBanner(`✓ RoadCond: ${dest}`, false);
+        if (dest) {
+            setTimeout(() => launchVoiceNavigation(dest, false, true), 1400);
+        }
+        return;
+    }
+
+    // 7. Night driving road safety check (English, Tamil & Tanglish)
     if (/\b(safe|safety|safe\s*aa|safe\s*a|paadhukaappu|pathukappu)\b/.test(text) && /\b(road|route|highway|night|drive|driving|vazhi|intha|indha|this)\b/.test(text)) {
         const dest = lastNavDestination || '';
+        recordVoiceLearning(originalText, 'roadsafe');
         setVoiceBanner(`✓ RoadSafe: ${dest}`, false);
         if (dest) {
             setTimeout(() => launchVoiceNavigation(dest, false, true), 1200);
@@ -2852,10 +3007,26 @@ function handleVoiceCommand(rawText) {
         return;
     }
 
-    // Check voice-commanded Google Maps navigation first (English, Tamil & Tanglish)
+    // 8. Top-rated restaurants / local famous food voice search
+    if (/\b(sappuda|sapda|saapda|saapadu|saappadu|eat|food|dinner|lunch|breakfast|tiffin|biryani|briyani|rated\s*hotels?|best\s*hotels?|good\s*hotels?|best\s*restaurants?|good\s*restaurants?|famous\s*food|oorla)\b/.test(text)) {
+        let query = 'top rated restaurants';
+        let label = 'restaurants';
+        if (/\b(biryani|briyani)\b/.test(text)) { query = 'best rated biryani restaurant'; label = 'biryani hotels'; }
+        else if (/\b(veg|vegetarian)\b/.test(text)) { query = 'top rated pure veg restaurant'; label = 'veg hotels'; }
+        else if (/\b(tiffin|breakfast|idli|dosa)\b/.test(text)) { query = 'top rated tiffin breakfast restaurant'; label = 'tiffin hotels'; }
+        else if (/\b(tea|coffee|snacks)\b/.test(text)) { query = 'best tea coffee shop'; label = 'tea and coffee shops'; }
+        else if (/\b(oorla|famous|special|enna)\b/.test(text)) { query = 'best famous local restaurants food'; label = 'famous local hotels'; }
+        recordVoiceLearning(originalText, 'food');
+        setVoiceBanner(`✓ Food: ${label}`, false);
+        setTimeout(() => launchVoiceNavigation(query, true, false), 600);
+        return;
+    }
+
+    // 9. Voice-commanded Google Maps navigation, distance & alternate routes
     const mapReq = parseMapVoiceCommand(text);
     if (mapReq) {
         const prefix = mapReq.isAltRoute ? 'AltRoute' : (mapReq.isDistance ? 'Distance' : 'Map');
+        recordVoiceLearning(originalText, prefix.toLowerCase());
         setVoiceBanner(`✓ ${prefix}: ${mapReq.destination}`, false);
         setTimeout(() => launchVoiceNavigation(mapReq.destination, mapReq.isNearby, mapReq.isAltRoute), 600);
         return;

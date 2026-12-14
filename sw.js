@@ -1,12 +1,12 @@
-const CACHE_NAME = 'tuneit-v27-cache';
+const CACHE_NAME = 'tuneit-v28-cache';
 const AUDIO_BUFFER_CACHE = 'tuneit-drive-buffer';
 const OFFLINE_CACHE = 'tuneit-offline-songs';
 
 const ASSETS = [
   '/',
   '/index.html',
-  '/style.css?v=27',
-  '/script.js?v=27',
+  '/style.css?v=28',
+  '/script.js?v=28',
   '/assets/logo.png',
   '/assets/album_art.png',
   '/manifest.json'
