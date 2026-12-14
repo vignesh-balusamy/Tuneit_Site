@@ -2590,19 +2590,32 @@ const carVoiceBtn = document.getElementById('car-voice-btn');
 const carVoiceLabel = document.getElementById('car-voice-label');
 let voiceResetTimer = null;
 
+function speakVoiceAck(bannerMsg) {
+    if (!window.Tune4meNative || typeof window.Tune4meNative.speakConfirmation !== 'function') return;
+    if (!bannerMsg || !bannerMsg.startsWith('✓')) return;
+    let spoken = bannerMsg.replace(/^✓\s*/, '').replace(/\s*\(\d+\s+songs?\)/i, '').replace(/["']/g, '').trim();
+    if (/^next song$/i.test(spoken)) spoken = 'Okay, playing next song';
+    else if (/^previous song$/i.test(spoken)) spoken = 'Okay, playing previous song';
+    else if (/^playing\s+/i.test(spoken)) spoken = 'Okay, ' + spoken;
+    try { window.Tune4meNative.speakConfirmation(spoken); } catch (e) {}
+}
+
 function setVoiceBanner(msg, listening = false) {
     if (!carVoiceBtn || !carVoiceLabel) return;
     carVoiceBtn.classList.toggle('listening', listening);
     carVoiceLabel.textContent = msg;
+    if (!listening && msg && msg.startsWith('✓')) {
+        speakVoiceAck(msg);
+    }
     if (voiceResetTimer) clearTimeout(voiceResetTimer);
     if (!listening) {
         voiceResetTimer = setTimeout(() => {
             if (carVoiceLabel) {
                 carVoiceLabel.textContent = isHandsFreeActive
-                    ? 'Listening for "Hey Tune"... (Vol, Mute, Brighten, Song)'
+                    ? 'Ready • Say "Hey Tune" anytime'
                     : 'Say "Hey Tune" or Tap Mic (Vol, Mute, Brighten, Song...)';
             }
-        }, 4000);
+        }, 3500);
     }
 }
 
@@ -2681,7 +2694,7 @@ function handleVoiceCommand(rawText) {
                .replace(/^(tune4me|tune\s*for\s*me|tune\s*it|tune\s*me|tune)\b[\s,]*/i, '')
                .trim();
     if (!text) {
-        setVoiceBanner('Didn’t catch that — wave or tap Mic', false);
+        setVoiceBanner(isHandsFreeActive ? 'Ready • Say "Hey Tune"' : 'Tap Mic or say "Hey Tune"', false);
         return;
     }
 
