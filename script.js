@@ -1983,8 +1983,30 @@ function getTimeOfDayDriveVibe() {
     return 'Night Drive';
 }
 
+let dimPeekTimer = null;
+
+function brightenDimTemporarily() {
+    if (!isDrivingMode || !isWakeLockDesired) return;
+    document.body.classList.add('dim-peek');
+    if (window.Tune4meNative && typeof window.Tune4meNative.setDrivingDimMode === 'function') {
+        try { window.Tune4meNative.setDrivingDimMode(false); } catch (e) {}
+    }
+    if (dimPeekTimer) clearTimeout(dimPeekTimer);
+    dimPeekTimer = setTimeout(() => {
+        dimPeekTimer = null;
+        if (isDrivingMode && isWakeLockDesired) {
+            document.body.classList.remove('dim-peek');
+            if (window.Tune4meNative && typeof window.Tune4meNative.setDrivingDimMode === 'function') {
+                try { window.Tune4meNative.setDrivingDimMode(true); } catch (e) {}
+            }
+        }
+    }, 8000); // Bright for 8s after any tap, then auto-dims back for night driving
+}
+
 async function setWakeLock(enable) {
     isWakeLockDesired = enable;
+    if (dimPeekTimer) { clearTimeout(dimPeekTimer); dimPeekTimer = null; }
+    document.body.classList.remove('dim-peek');
     document.body.classList.toggle('driving-dim', enable && isDrivingMode);
     if (carWakeLockBtn) carWakeLockBtn.classList.toggle('active', enable);
     const dimLabel = document.getElementById('car-dim-label');
@@ -2007,6 +2029,15 @@ async function setWakeLock(enable) {
             wakeLockSentinel = null;
         }
     } catch (e) {}
+}
+
+// Tap anywhere on Driving Mode while Dim On is active to brighten for 8 seconds
+if (carModeOverlay) {
+    carModeOverlay.addEventListener('pointerdown', (e) => {
+        if (isDrivingMode && isWakeLockDesired && !e.target.closest('#car-wakelock')) {
+            brightenDimTemporarily();
+        }
+    }, { passive: true });
 }
 
 function startDriveVibePlaylist(vibeKey) {

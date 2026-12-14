@@ -2486,8 +2486,38 @@ body.driving-dim .car-up-next,
 body.driving-dim .car-voice-bar,
 body.driving-dim .car-mode-header,
 body.driving-dim .car-vibe-strip,
-body.driving-dim .car-mode-secondary,
 body.driving-dim .car-mode-controls,
 body.driving-dim .car-mode-progress-wrap {
-    opacity: 0.48;
+    opacity: 0.38;
+    transition: opacity 0.25s ease;
+}
+
+body.driving-dim .car-mode-secondary .car-sec-btn:not(#car-wakelock) {
+    opacity: 0.35;
+}
+
+/* Keep the Dim On button brightly highlighted so it's unmistakable in the dark */
+#car-wakelock.active {
+    opacity: 1 !important;
+    background: linear-gradient(135deg, #f59e0b, #d97706) !important;
+    border: 2px solid #fde68a !important;
+    color: #000000 !important;
+    font-weight: 700 !important;
+    box-shadow: 0 0 18px rgba(245, 158, 11, 0.55) !important;
+}
+
+#car-wakelock.active i {
+    color: #000000 !important;
+}
+
+/* Temporary brighten state when user taps screen during Dim Mode */
+body.driving-dim.dim-peek .car-now-card,
+body.driving-dim.dim-peek .car-up-next,
+body.driving-dim.dim-peek .car-voice-bar,
+body.driving-dim.dim-peek .car-mode-header,
+body.driving-dim.dim-peek .car-vibe-strip,
+body.driving-dim.dim-peek .car-mode-controls,
+body.driving-dim.dim-peek .car-mode-progress-wrap,
+body.driving-dim.dim-peek .car-mode-secondary .car-sec-btn {
+    opacity: 1 !important;
 }
