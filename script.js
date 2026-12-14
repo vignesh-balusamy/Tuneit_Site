@@ -2616,7 +2616,12 @@ function speakVoiceAck(bannerMsg) {
         else if (low === 'shuffle off') spoken = 'Shuffle off pannitten';
         else if (low.includes('turning off driving mode')) spoken = 'Seri, driving mode off pannuren. Safe-aa drive pannunga!';
         else if (low.includes('tune4me on')) spoken = 'Vanakkam, paattu poduren';
-        else if (low.startsWith('altroute:')) {
+        else if (low.startsWith('roadsafe:')) {
+            const dest = clean.replace(/^roadsafe:\s*/i, '').trim();
+            spoken = dest
+                ? `Night drive-ku main highway choose pannunga, interior shortcut avoid pannunga. ${dest}-ku main route and traffic Google Maps-la kaamikkiren, safe-aa drive pannunga`
+                : 'Night drive-ku main highway choose pannunga, unlit interior shortcut avoid pannunga. High beam careful-aa use pannunga, safe-aa drive pannunga';
+        } else if (low.startsWith('altroute:')) {
             const dest = clean.replace(/^altroute:\s*/i, '').trim();
             spoken = `Seri, ${dest}-ku vera vazhi and shortcut kaamikkiren`;
         } else if (low.startsWith('map:')) {
@@ -2648,7 +2653,12 @@ function speakVoiceAck(bannerMsg) {
         else if (low === 'shuffle off') spoken = 'Shuffle is off';
         else if (low.includes('turning off driving mode')) spoken = 'Alright, turning off driving mode. Drive safe!';
         else if (low.includes('tune4me on')) spoken = 'Welcome back, playing your music';
-        else if (low.startsWith('altroute:')) {
+        else if (low.startsWith('roadsafe:')) {
+            const dest = clean.replace(/^roadsafe:\s*/i, '').trim();
+            spoken = dest
+                ? `For night driving, stick to well-lit main highways and avoid rural shortcuts. Showing live route and traffic to ${dest} on Google Maps. Drive safe!`
+                : 'For night driving, stick to well-lit main highways, avoid unlit rural shortcuts, and keep your speed steady. Drive safe!';
+        } else if (low.startsWith('altroute:')) {
             const dest = clean.replace(/^altroute:\s*/i, '').trim();
             spoken = `Showing alternate routes and shortcuts to ${dest}`;
         } else if (low.startsWith('map:')) {
@@ -2813,7 +2823,7 @@ function handleVoiceCommand(rawText) {
     // Transliterate Tamil Unicode if present, while preserving English/Tanglish
     let text = tamilToLatin(originalText).trim().toLowerCase();
     // Detect if user spoke in Tamil or Tanglish so Tune4me replies in the matching language!
-    lastVoiceWasTamil = hasTamilScript || /\b(paattu|pattu|paatu|paadal|podu|potu|pannu|pannunga|satham|saththam|adutha|atuththa|munthaya|niruthu|niruththu|maathu|velicham|velissam|iruttu|pazhaya|pazhaiya|kuthu|kuththu|kaalai|madhiyam|iravu|romba|kekala|theriyala|semma|veetukku|vendam|kammi|kurai|ethu|kootu|pidichirukku|moodu|ingirundhu|ingiurunthu|ingirunthu|kaami|vazhi|pakathula|pakkathula)\b/.test(text);
+    lastVoiceWasTamil = hasTamilScript || /\b(paattu|pattu|paatu|paadal|podu|potu|pannu|pannunga|satham|saththam|adutha|atuththa|munthaya|niruthu|niruththu|maathu|velicham|velissam|iruttu|pazhaya|pazhaiya|kuthu|kuththu|kaalai|madhiyam|iravu|romba|kekala|theriyala|semma|veetukku|vendam|kammi|kurai|ethu|kootu|pidichirukku|moodu|ingirundhu|ingiurunthu|ingirunthu|kaami|vazhi|pakathula|pakkathula|intha|indha|irukka|ethanchum)\b/.test(text);
 
     // Strip wake-word prefixes (English, Tanglish & Tamil variants)
     text = text.replace(/^(hey|hay|he|ok|okay|hi|hello|a)\s+(tune4me|tune\s*for\s*me|tune\s*it|tune\s*me|tune|toon|june|tube|twin|soon|tume)\b[\s,]*/i, '')
@@ -2821,6 +2831,16 @@ function handleVoiceCommand(rawText) {
                .trim();
     if (!text) {
         setVoiceBanner(isHandsFreeActive ? 'Ready • Say "Hey Tune"' : 'Tap Mic or say "Hey Tune"', false);
+        return;
+    }
+
+    // Night driving road safety check (English, Tamil & Tanglish)
+    if (/\b(safe|safety|safe\s*aa|safe\s*a|paadhukaappu|pathukappu)\b/.test(text) && /\b(road|route|highway|night|drive|driving|vazhi|intha|indha|this)\b/.test(text)) {
+        const dest = lastNavDestination || '';
+        setVoiceBanner(`✓ RoadSafe: ${dest}`, false);
+        if (dest) {
+            setTimeout(() => launchVoiceNavigation(dest, false, true), 1200);
+        }
         return;
     }
 
