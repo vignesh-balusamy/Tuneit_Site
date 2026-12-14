@@ -2070,3 +2070,233 @@ body.driving-mode .car-play-btn {
         font-size: 12px;
     }
 }
+
+/* ============================================
+   CAR-FIRST DRIVING MODE REDESIGN (MOBILE)
+   ============================================ */
+.car-mode-overlay {
+    padding: calc(env(safe-area-inset-top, 10px) + 8px) 16px calc(env(safe-area-inset-bottom, 12px) + 12px) !important;
+    gap: 12px;
+    justify-content: space-between;
+    overflow: hidden;
+    touch-action: pan-y;
+}
+
+.car-mode-header {
+    padding: 4px 0 !important;
+    gap: 10px;
+}
+
+.car-vibe-strip {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    justify-content: flex-start !important;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 8px !important;
+    padding: 2px 0 4px !important;
+    width: 100%;
+}
+
+.car-vibe-strip::-webkit-scrollbar {
+    display: none;
+}
+
+.car-vibe-pill {
+    flex: 0 0 auto;
+    padding: 10px 18px !important;
+    font-size: 14px !important;
+    min-height: 42px !important;
+    white-space: nowrap;
+}
+
+.car-now-card {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    background: #0d1117;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 20px;
+    padding: 14px;
+}
+
+.car-now-card .car-mode-art {
+    width: 92px !important;
+    height: 92px !important;
+    max-width: 92px !important;
+    min-width: 92px;
+    border-radius: 14px !important;
+    object-fit: cover;
+    object-position: top center;
+    flex-shrink: 0;
+}
+
+.car-now-card .car-mode-info {
+    flex: 1;
+    min-width: 0;
+    text-align: left !important;
+    padding: 0 !important;
+}
+
+.car-now-card .car-mode-title {
+    font-size: 20px !important;
+    line-height: 1.25;
+    white-space: normal !important;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-bottom: 4px;
+}
+
+.car-now-card .car-mode-artist {
+    font-size: 14px !important;
+    color: #94a3b8 !important;
+}
+
+.car-swipe-hint {
+    margin-top: 6px;
+    font-size: 11px;
+    color: #64748b;
+    letter-spacing: 0.3px;
+}
+
+.car-mode-progress-wrap {
+    padding: 0 4px !important;
+}
+
+.car-mode-progress-hit {
+    padding: 12px 0;
+    cursor: pointer;
+    width: 100%;
+}
+
+.car-mode-progress-track {
+    width: 100%;
+    height: 10px;
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.car-mode-progress-fill {
+    height: 100%;
+    background: #3b82f6;
+    border-radius: 999px;
+    width: 0%;
+}
+
+.car-mode-times {
+    font-size: 13px !important;
+    color: #94a3b8 !important;
+    margin-top: 0 !important;
+}
+
+.car-mode-controls {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-evenly !important;
+    gap: 16px !important;
+    padding: 4px 0 !important;
+}
+
+.car-ctrl-btn {
+    width: 84px !important;
+    height: 84px !important;
+    background: #141a24 !important;
+    border: 2px solid rgba(255, 255, 255, 0.14) !important;
+}
+
+.car-ctrl-btn i {
+    width: 36px !important;
+    height: 36px !important;
+}
+
+.car-play-btn {
+    width: 116px !important;
+    height: 116px !important;
+    background: #2563eb !important;
+}
+
+.car-play-btn i {
+    width: 48px !important;
+    height: 48px !important;
+}
+
+.car-up-next {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #0d1117;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px;
+    padding: 12px 14px;
+    color: #e2e8f0;
+    text-align: left;
+}
+
+.car-up-next:active {
+    background: #1a2230;
+}
+
+.car-up-next-label {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    color: #60a5fa;
+    background: rgba(59, 130, 246, 0.15);
+    padding: 4px 8px;
+    border-radius: 6px;
+    flex-shrink: 0;
+}
+
+.car-up-next-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.car-up-next i {
+    width: 18px;
+    height: 18px;
+    color: #64748b;
+    flex-shrink: 0;
+}
+
+.car-mode-secondary {
+    display: grid !important;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px !important;
+    padding: 0 !important;
+    width: 100%;
+}
+
+.car-sec-btn {
+    min-width: 0 !important;
+    padding: 10px 6px !important;
+    border-radius: 14px !important;
+    background: #0d1117 !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    color: #94a3b8 !important;
+    font-size: 11px !important;
+}
+
+.car-sec-btn.active {
+    color: #60a5fa !important;
+    border-color: rgba(59, 130, 246, 0.5) !important;
+    background: rgba(59, 130, 246, 0.16) !important;
+}
+
+.car-sec-btn.liked {
+    color: #f43f5e !important;
+    border-color: rgba(244, 63, 94, 0.5) !important;
+    background: rgba(244, 63, 94, 0.14) !important;
+}

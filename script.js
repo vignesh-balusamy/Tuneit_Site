@@ -1480,21 +1480,79 @@ function playPrev() {
     }
 }
 
+function syncNativeMediaSession(songOverride) {
+    const song = songOverride || allSongs.find(s => s.id === currentSongId);
+    if (!song) return;
+    if (window.Tune4meNative && typeof window.Tune4meNative.updatePlayback === 'function') {
+        try {
+            const durMs = (audio.duration && !isNaN(audio.duration)) ? Math.round(audio.duration * 1000) : 0;
+            const posMs = (audio.currentTime && !isNaN(audio.currentTime)) ? Math.round(audio.currentTime * 1000) : 0;
+            window.Tune4meNative.updatePlayback(
+                song.title || 'Tune4me',
+                song.artist || '',
+                song.movie && song.movie !== 'Unknown Movie' ? song.movie : 'Tune4me',
+                !!isPlaying,
+                durMs,
+                posMs
+            );
+        } catch (e) {}
+    }
+}
+
 function setupMediaSession(song) {
     if ('mediaSession' in navigator) {
+        const imgType = (song.thumbnail && song.thumbnail.toLowerCase().includes('.png')) ? 'image/png' : 'image/jpeg';
         navigator.mediaSession.metadata = new MediaMetadata({
             title: song.title,
             artist: song.artist,
-            album: song.movie || 'Tuneit Music',
-            artwork: [ { src: song.thumbnail, sizes: '512x512', type: 'image/png' } ]
+            album: song.movie && song.movie !== 'Unknown Movie' ? song.movie : 'Tune4me',
+            artwork: [ { src: song.thumbnail, sizes: '512x512', type: imgType } ]
         });
 
-        navigator.mediaSession.setActionHandler('play', () => audio.play());
-        navigator.mediaSession.setActionHandler('pause', () => audio.pause());
-        navigator.mediaSession.setActionHandler('previoustrack', playPrev);
-        navigator.mediaSession.setActionHandler('nexttrack', playNext);
+        try {
+            navigator.mediaSession.setActionHandler('play', () => {
+                if (audio.paused) togglePlayPause();
+            });
+            navigator.mediaSession.setActionHandler('pause', () => {
+                if (!audio.paused) audio.pause();
+            });
+            navigator.mediaSession.setActionHandler('stop', () => audio.pause());
+            navigator.mediaSession.setActionHandler('previoustrack', playPrev);
+            navigator.mediaSession.setActionHandler('nexttrack', playNext);
+            navigator.mediaSession.setActionHandler('seekto', (details) => {
+                if (details && typeof details.seekTime === 'number' && audio.duration) {
+                    audio.currentTime = details.seekTime;
+                }
+            });
+        } catch (e) {}
     }
+    syncNativeMediaSession(song);
 }
+
+// Native Android Bluetooth AVRCP / Steering-Wheel Button Handler (called from MainActivity.java)
+let preDuckVolume = null;
+window.__tune4meMediaAction = function(action) {
+    if (action === 'play') {
+        if (!currentSongId) togglePlayPause();
+        else if (audio.paused) audio.play().catch(() => {});
+    } else if (action === 'pause') {
+        if (!audio.paused) audio.pause();
+    } else if (action === 'toggle') {
+        togglePlayPause();
+    } else if (action === 'next') {
+        playNext();
+    } else if (action === 'prev') {
+        playPrev();
+    } else if (action === 'duck') {
+        if (preDuckVolume === null) preDuckVolume = audio.volume;
+        audio.volume = Math.max(0.2, preDuckVolume * 0.25);
+    } else if (action === 'unduck') {
+        if (preDuckVolume !== null) {
+            audio.volume = preDuckVolume;
+            preDuckVolume = null;
+        }
+    }
+};
 
 // Controls Listeners
 bottomPlayBtn.addEventListener('click', togglePlayPause);
@@ -1616,6 +1674,7 @@ audio.addEventListener('play', () => {
     isPlaying = true;
     updatePlayIcons('pause');
     startVisualizerLoop();
+    syncNativeMediaSession();
 });
 
 audio.addEventListener('pause', () => {
@@ -1623,6 +1682,7 @@ audio.addEventListener('pause', () => {
     updatePlayIcons('play');
     stopVisualizerLoop();
     savePlaybackState();
+    syncNativeMediaSession();
 });
 
 audio.addEventListener('loadedmetadata', () => {
@@ -1630,6 +1690,7 @@ audio.addEventListener('loadedmetadata', () => {
     totalTimeEl.textContent = dur;
     if (fpTotalTimeEl) fpTotalTimeEl.textContent = dur;
     if (carTotalEl) carTotalEl.textContent = dur;
+    syncNativeMediaSession();
 });
 
 audio.addEventListener('timeupdate', () => {
@@ -1961,6 +2022,11 @@ function openCarMode() {
     carModeOverlay.classList.add('active');
     if (fullPlayerOverlay) fullPlayerOverlay.classList.remove('open');
 
+    // Claim native Android Bluetooth AudioFocus so car controls operate Tune4me instead of Spotify
+    if (window.Tune4meNative && typeof window.Tune4meNative.claimBluetoothFocus === 'function') {
+        try { window.Tune4meNative.claimBluetoothFocus(); } catch (e) {}
+    }
+
     // If nothing is queued yet, load the best playlist for the current time of day
     if (!currentSongId && allSongs.length > 0) {
         const autoVibe = getTimeOfDayDriveVibe();
@@ -1981,6 +2047,10 @@ function closeCarMode() {
     startVisualizerLoop();
 }
 
+const carUpNextBtn = document.getElementById('car-up-next');
+const carUpNextTitle = document.getElementById('car-up-next-title');
+const carLikeBtn = document.getElementById('car-like');
+
 function updateCarModeUI() {
     if (!carModeOverlay || !carModeOverlay.classList.contains('active')) return;
     
@@ -1991,6 +2061,22 @@ function updateCarModeUI() {
             ? `${song.movie} • ${song.artist}`
             : (song.artist || 'Unknown Artist');
         if (carArt) carArt.src = song.thumbnail || 'assets/album_art.png';
+    }
+
+    // Update "Up Next" bar
+    if (carUpNextTitle && currentPlaylist.length > 1 && currentIndex >= 0) {
+        const nextSong = currentPlaylist[(currentIndex + 1) % currentPlaylist.length];
+        carUpNextTitle.textContent = nextSong
+            ? `${nextSong.title}${nextSong.movie && nextSong.movie !== 'Unknown Movie' ? ' • ' + nextSong.movie : ''}`
+            : '—';
+    } else if (carUpNextTitle) {
+        carUpNextTitle.textContent = '—';
+    }
+
+    // Update Like button in Driving Mode
+    if (carLikeBtn && currentSongId) {
+        const liked = getLikedSongs().includes(currentSongId);
+        carLikeBtn.classList.toggle('liked', liked);
     }
 
     if (carShuffleBtn) carShuffleBtn.classList.toggle('active', isShuffle);
@@ -2009,6 +2095,37 @@ if (btnDrivingModeTop) btnDrivingModeTop.addEventListener('click', openCarMode);
 if (navDrivingMode) navDrivingMode.addEventListener('click', (e) => { e.preventDefault(); openCarMode(); });
 if (fpCarModeBtn) fpCarModeBtn.addEventListener('click', openCarMode);
 if (carModeExitBtn) carModeExitBtn.addEventListener('click', closeCarMode);
+if (carUpNextBtn) carUpNextBtn.addEventListener('click', playNext);
+if (carLikeBtn) carLikeBtn.addEventListener('click', () => {
+    if (currentSongId) {
+        toggleLike(currentSongId);
+        updateCarModeUI();
+    }
+});
+
+// Swipe Left = Next Song, Swipe Right = Previous Song anywhere in Driving Mode
+if (carModeOverlay) {
+    let swipeStartX = 0;
+    let swipeStartY = 0;
+    carModeOverlay.addEventListener('touchstart', (e) => {
+        if (e.target.closest('#car-vibe-strip') || e.target.closest('#car-progress-bg')) {
+            swipeStartX = 0;
+            return;
+        }
+        swipeStartX = e.touches[0].clientX;
+        swipeStartY = e.touches[0].clientY;
+    }, { passive: true });
+    carModeOverlay.addEventListener('touchend', (e) => {
+        if (!swipeStartX) return;
+        const dx = e.changedTouches[0].clientX - swipeStartX;
+        const dy = e.changedTouches[0].clientY - swipeStartY;
+        swipeStartX = 0;
+        if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            if (dx < 0) playNext();
+            else playPrev();
+        }
+    }, { passive: true });
+}
 
 // Quick Drive Vibe switcher inside Driving Mode
 if (carVibeStrip) {
