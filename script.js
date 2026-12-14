@@ -2593,10 +2593,37 @@ let voiceResetTimer = null;
 function speakVoiceAck(bannerMsg) {
     if (!window.Tune4meNative || typeof window.Tune4meNative.speakConfirmation !== 'function') return;
     if (!bannerMsg || !bannerMsg.startsWith('✓')) return;
-    let spoken = bannerMsg.replace(/^✓\s*/, '').replace(/\s*\(\d+\s+songs?\)/i, '').replace(/["']/g, '').trim();
-    if (/^next song$/i.test(spoken)) spoken = 'Okay, playing next song';
-    else if (/^previous song$/i.test(spoken)) spoken = 'Okay, playing previous song';
-    else if (/^playing\s+/i.test(spoken)) spoken = 'Okay, ' + spoken;
+    const clean = bannerMsg.replace(/^✓\s*/, '').trim();
+    const low = clean.toLowerCase();
+    let spoken = '';
+
+    if (low === 'next song') spoken = 'Sure, playing the next song';
+    else if (low === 'previous song') spoken = 'Going back to the previous song';
+    else if (low === 'paused') spoken = 'Got it, paused';
+    else if (low === 'playing') spoken = 'Resuming your music';
+    else if (low === 'volume up') spoken = 'Turning it up';
+    else if (low === 'volume down') spoken = 'Lowering the volume';
+    else if (low === 'max volume') spoken = 'Volume all the way up';
+    else if (low === 'muted') spoken = 'Muted for you';
+    else if (low === 'unmuted') spoken = 'Sound is back on';
+    else if (low === 'screen brightened') spoken = 'Brightening the screen';
+    else if (low === 'dim mode on') spoken = 'Dimming the screen for night driving';
+    else if (low === 'updated favorites') spoken = 'Saved to your favorites';
+    else if (low === 'shuffle on') spoken = 'Shuffle is on';
+    else if (low === 'shuffle off') spoken = 'Shuffle is off';
+    else if (low.includes('turning off driving mode')) spoken = 'Alright, turning off driving mode. Drive safe!';
+    else if (low.includes('tune4me on')) spoken = 'Welcome back, playing your music';
+    else if (low.startsWith('theme:')) spoken = 'Switching to ' + clean.replace(/^theme:\s*/i, '');
+    else if (low.startsWith('playing ')) {
+        const isPlural = /\(\d+\s+songs\)/i.test(clean);
+        const target = clean.replace(/^playing\s+/i, '').replace(/\s*\(\d+\s+songs?\)/i, '').replace(/["']/g, '').trim();
+        spoken = isPlural ? `Sure, playing ${target} songs` : `Sure, playing ${target}`;
+    } else if (/^(morning|afternoon|night|solo|retro|mass|chill)/i.test(clean)) {
+        spoken = `Putting on ${clean}`;
+    } else {
+        spoken = clean.replace(/["']/g, '');
+    }
+
     try { window.Tune4meNative.speakConfirmation(spoken); } catch (e) {}
 }
 
@@ -2700,7 +2727,7 @@ function handleVoiceCommand(rawText) {
 
     const volNumMatch = text.match(/\b(?:volume|satham|saththam|sound)\s*(?:to\s*)?(\d{1,3})\b/);
 
-    if (/\b(turn\s*off|shut\s*down|power\s*off|good\s*night|go\s*to\s*sleep|exit\s*driving|close\s*driving|stop\s*app|off\s*pannu|moodu|mootu|mudichu|veliya\s*po)\b/.test(text)) {
+    if (/\b(turn\s*off|shut\s*down|power\s*off|good\s*night|go\s*to\s*sleep|exit\s*driving|close\s*driving|stop\s*app|off\s*pannu|moodu|mootu|mudichu|veliya\s*po|i\s*am\s*home|im\s*home|we\s*reached|that\s*is\s*enough|thats\s*enough)\b/.test(text)) {
         userPausedExplicitly = true;
         if (!audio.paused) audio.pause();
         setTimeout(() => { if (userPausedExplicitly && !audio.paused) audio.pause(); }, 400);
@@ -2724,14 +2751,14 @@ function handleVoiceCommand(rawText) {
         controlDriveVolume('max');
     } else if (/\b(half\s*volume|medium\s*volume|paathi\s*satham|paathi\s*saththam)\b/.test(text)) {
         controlDriveVolume('half');
-    } else if (/\b(volume\s*up|increase\s*volume|louder|raise\s*volume|turn\s*up|sound\s*up|more\s*volume|satham\s*ethu|saththam\s*eththu|satham\s*kootu|saththam\s*koottu|satham\s*athigam|saththam\s*athikam|volume\s*ethu|volume\s*kootu|athigam\s*pannu|jasthi\s*pannu|konjam\s*ethu)\b/.test(text)) {
+    } else if (/\b(volume\s*up|increase\s*volume|louder|raise\s*volume|turn\s*up|sound\s*up|more\s*volume|can\s*not\s*hear|cant\s*hear|too\s*quiet|too\s*low|boost\s*it|satham\s*ethu|saththam\s*eththu|satham\s*kootu|saththam\s*koottu|satham\s*athigam|saththam\s*athikam|volume\s*ethu|volume\s*kootu|athigam\s*pannu|jasthi\s*pannu|konjam\s*ethu)\b/.test(text)) {
         controlDriveVolume('up');
-    } else if (/\b(volume\s*down|decrease\s*volume|softer|quieter|lower\s*volume|turn\s*down|sound\s*down|less\s*volume|low\s*volume|satham\s*kurai|saththam\s*kurai|satham\s*kammi|saththam\s*kammi|volume\s*kurai|volume\s*kammi|kammi\s*pannu|kurai|kuraichu)\b/.test(text)) {
+    } else if (/\b(volume\s*down|decrease\s*volume|softer|quieter|lower\s*volume|turn\s*down|sound\s*down|less\s*volume|low\s*volume|too\s*loud|bit\s*lower|satham\s*kurai|saththam\s*kurai|satham\s*kammi|saththam\s*kammi|volume\s*kurai|volume\s*kammi|kammi\s*pannu|kurai|kuraichu)\b/.test(text)) {
         controlDriveVolume('down');
-    } else if (/\b(brighten|bright|full\s*brightness|screen\s*on|lights\s*on|dim\s*off|velicham|velissam|velicham\s*ethu|brightness\s*ethu)\b/.test(text)) {
+    } else if (/\b(brighten|brighter|full\s*brightness|screen\s*on|lights\s*on|dim\s*off|too\s*dark|can\s*not\s*see|cant\s*see|velicham|velissam|velicham\s*ethu|brightness\s*ethu)\b/.test(text)) {
         brightenCarScreenNow();
         setVoiceBanner('✓ Screen Brightened', false);
-    } else if (/\b(dim|dark\s*screen|night\s*screen|low\s*brightness|irutu|iruttu|dim\s*pannu)\b/.test(text)) {
+    } else if (/\b(dim|dark\s*screen|darker|night\s*screen|low\s*brightness|too\s*bright|irutu|iruttu|dim\s*pannu)\b/.test(text)) {
         setWakeLock(true);
         setVoiceBanner('✓ Dim Mode On', false);
     } else if (/\b(change\s*theme|next\s*theme|change\s*colou?r|switch\s*theme|colou?r\s*maathu|theme\s*maathu)\b/.test(text)) {
@@ -2744,10 +2771,10 @@ function handleVoiceCommand(rawText) {
         applyCarTheme('emerald', true);
     } else if (/\b(ruby|red|crimson|sivappu|segappu)\b/.test(text) && /\b(theme|colou?r)\b/.test(text)) {
         applyCarTheme('ruby', true);
-    } else if (/\b(next|skip|forward|adutha|aduthu|atuththa|atuththu|vera\s*paattu|maathu|maathunga|maaththu)\b/.test(text)) {
+    } else if (/\b(next|skip|forward|change\s*the\s*song|change\s*song|another\s*song|dont\s*like\s*this|adutha|aduthu|atuththa|atuththu|vera\s*paattu|maathu|maathunga|maaththu)\b/.test(text)) {
         playNext();
         setVoiceBanner(`✓ Next song`, false);
-    } else if (/\b(previous|prev|back|last|munthaya|mundhaya|munthaiya|munaadi|pinnadi|thirumba)\b/.test(text)) {
+    } else if (/\b(previous|prev|back|last\s*song|play\s*that\s*again|munthaya|mundhaya|munthaiya|munaadi|pinnadi|thirumba)\b/.test(text)) {
         playPrev();
         setVoiceBanner(`✓ Previous song`, false);
     } else if (/\b(pause|stop|niruthu|niruththu|niruthunga|niruththunga|pothum|podhum|stop\s*pannu)\b/.test(text)) {
@@ -2784,7 +2811,7 @@ function handleVoiceCommand(rawText) {
     } else if (/\b(chill|melody|melodies|melodi|amaithiyaana)\b/.test(text)) {
         startDriveVibePlaylist('Chill');
         setVoiceBanner(`✓ Chill Vibes`, false);
-    } else if (/\b(like|favorite|favourite|heart|pidichirukku|pitissirukku|pidicha)\b/.test(text)) {
+    } else if (/\b(like|love\s*this|favorite|favourite|heart|pidichirukku|pitissirukku|pidicha)\b/.test(text)) {
         if (currentSongId) { toggleLike(currentSongId); updateCarModeUI(); }
         setVoiceBanner(`✓ Updated Favorites`, false);
     } else if (/\b(shuffle|kalakki)\b/.test(text)) {
