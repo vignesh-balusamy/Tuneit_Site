@@ -11,7 +11,7 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#070e1c">
-    <link rel="stylesheet" href="style.css?v=9">
+    <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 
@@ -383,16 +383,16 @@
         </div>
     </div>
 
-    <!-- Driving Mode Overlay (Car-First OLED Battery Saver + Network Buffer) -->
+    <!-- Driving Mode Overlay (Zero-Jump Car Cockpit + Voice + Dim Mode + Audio EQ) -->
     <div class="car-mode-overlay" id="car-mode-overlay">
         <div class="car-mode-header">
             <button class="car-mode-exit" id="car-mode-exit">
                 <i data-lucide="chevron-left"></i>
-                <span>Exit Drive</span>
+                <span>Exit</span>
             </button>
             <div class="car-buffer-pill" id="car-buffer-status">
                 <i data-lucide="shield-check"></i>
-                <span>Eco Buffer Ready</span>
+                <span>Buffer Ready</span>
             </div>
         </div>
 
@@ -405,14 +405,14 @@
             <button class="car-vibe-pill" data-vibe="Mass & Kuthu">Mass &amp; Kuthu</button>
         </div>
 
-        <!-- Compact Horizontal Now Playing Card (Swipe Left/Right to skip) -->
+        <!-- Fixed-Height Horizontal Now Playing Card (Zero Layout Jump) -->
         <div class="car-now-card" id="car-swipe-zone">
             <img id="car-art" src="assets/album_art.png" class="car-mode-art"
                  onerror="this.src='https://cdn-icons-png.flaticon.com/512/26/26437.png'">
             <div class="car-mode-info">
                 <div class="car-mode-title" id="car-title">Select a song</div>
                 <div class="car-mode-artist" id="car-artist">—</div>
-                <div class="car-swipe-hint">Swipe ◀ ▶ anywhere to change track</div>
+                <div class="car-swipe-hint">Swipe ◀ ▶ to change track</div>
             </div>
         </div>
 
@@ -440,6 +440,11 @@
             </button>
         </div>
 
+        <button class="car-voice-bar" id="car-voice-btn" type="button">
+            <i data-lucide="mic"></i>
+            <span id="car-voice-label">Tap for Voice Command (Next, Night Drive, Retro...)</span>
+        </button>
+
         <button class="car-up-next" id="car-up-next" type="button">
             <span class="car-up-next-label">UP NEXT</span>
             <span class="car-up-next-title" id="car-up-next-title">—</span>
@@ -459,13 +464,17 @@
                 <i data-lucide="heart"></i>
                 <span>Like</span>
             </button>
-            <button class="car-sec-btn" id="car-wakelock" title="Keep screen awake while driving">
-                <i data-lucide="sun"></i>
-                <span>Awake</span>
+            <button class="car-sec-btn" id="car-eq" title="Switch Car Audio EQ">
+                <i data-lucide="sliders-horizontal"></i>
+                <span id="car-eq-label">EQ: Eco</span>
+            </button>
+            <button class="car-sec-btn" id="car-wakelock" title="Keep screen awake in dim mode (OFF by default)">
+                <i data-lucide="moon"></i>
+                <span id="car-dim-label">Dim Off</span>
             </button>
         </div>
     </div>
 
-    <script src="script.js?v=9"></script>
+    <script src="script.js?v=10"></script>
 </body>
 </html>

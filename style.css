@@ -2300,3 +2300,194 @@ body.driving-mode .car-play-btn {
     border-color: rgba(244, 63, 94, 0.5) !important;
     background: rgba(244, 63, 94, 0.14) !important;
 }
+
+/* ============================================
+   ZERO-JUMP CAR COCKPIT + VOICE + DIM MODE
+   ============================================ */
+.car-mode-overlay {
+    height: 100dvh;
+    height: 100vh;
+    gap: 10px !important;
+    background: radial-gradient(circle at 50% 0%, #0d1b36 0%, #000000 52%) !important;
+}
+
+.car-mode-header {
+    height: 44px;
+    min-height: 44px;
+    max-height: 44px;
+    flex-shrink: 0;
+}
+
+.car-buffer-pill {
+    white-space: nowrap;
+    max-width: 195px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-shrink: 0;
+}
+
+.car-vibe-strip {
+    height: 44px;
+    min-height: 44px;
+    max-height: 44px;
+    flex-shrink: 0;
+    align-items: center;
+}
+
+.car-vibe-pill {
+    padding: 8px 16px !important;
+    min-height: 38px !important;
+    border-radius: 999px;
+    background: #0e1626 !important;
+    border: 1px solid rgba(148, 163, 184, 0.2) !important;
+    color: #cbd5e1 !important;
+}
+
+.car-vibe-pill.active[data-vibe="Morning Drive"] { background: #d97706 !important; border-color: #f59e0b !important; color: #fff !important; }
+.car-vibe-pill.active[data-vibe="Afternoon Drive"] { background: #059669 !important; border-color: #10b981 !important; color: #fff !important; }
+.car-vibe-pill.active[data-vibe="Night Drive"] { background: #4338ca !important; border-color: #6366f1 !important; color: #fff !important; }
+.car-vibe-pill.active[data-vibe="Solo Drive"] { background: #6d28d9 !important; border-color: #8b5cf6 !important; color: #fff !important; }
+.car-vibe-pill.active[data-vibe="Retro Classics"] { background: #b45309 !important; border-color: #f59e0b !important; color: #fff !important; }
+.car-vibe-pill.active[data-vibe="Mass & Kuthu"] { background: #b91c1c !important; border-color: #ef4444 !important; color: #fff !important; }
+
+/* STRICT FIXED HEIGHT — eliminates all vertical jumping between 1-line and 2-line song titles */
+.car-now-card {
+    height: 114px !important;
+    min-height: 114px !important;
+    max-height: 114px !important;
+    flex-shrink: 0;
+    background: linear-gradient(135deg, #0f172a 0%, #090e1a 100%) !important;
+    border: 1px solid rgba(96, 165, 250, 0.22) !important;
+    padding: 12px 14px !important;
+}
+
+.car-now-card .car-mode-art {
+    width: 88px !important;
+    height: 88px !important;
+    min-width: 88px !important;
+    max-width: 88px !important;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.car-now-card .car-mode-title {
+    height: 46px !important;
+    line-height: 23px !important;
+    font-size: 19px !important;
+    margin-bottom: 2px !important;
+}
+
+.car-now-card .car-mode-artist {
+    height: 20px !important;
+    line-height: 20px !important;
+    font-size: 13px !important;
+}
+
+.car-swipe-hint {
+    height: 16px;
+    line-height: 16px;
+    margin-top: 4px !important;
+}
+
+.car-mode-progress-wrap {
+    height: 48px;
+    min-height: 48px;
+    max-height: 48px;
+    flex-shrink: 0;
+}
+
+.car-mode-controls {
+    flex: 1 1 auto;
+    min-height: 126px;
+    max-height: 165px;
+}
+
+.car-play-btn {
+    background: linear-gradient(135deg, #3b82f6, #6366f1) !important;
+    border: 3px solid rgba(147, 197, 253, 0.45) !important;
+}
+
+.car-ctrl-btn {
+    background: #0f172a !important;
+    border: 2px solid rgba(148, 163, 184, 0.24) !important;
+}
+
+/* Hands-Free Voice Command Bar */
+.car-voice-bar {
+    width: 100%;
+    height: 46px;
+    min-height: 46px;
+    max-height: 46px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 0 16px;
+    border-radius: 14px;
+    background: rgba(59, 130, 246, 0.14);
+    border: 1px solid rgba(96, 165, 250, 0.35);
+    color: #93c5fd;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.car-voice-bar i {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+}
+
+.car-voice-bar span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.car-voice-bar.listening {
+    background: rgba(239, 68, 68, 0.22);
+    border-color: rgba(248, 113, 113, 0.65);
+    color: #fecaca;
+}
+
+.car-up-next {
+    height: 44px;
+    min-height: 44px;
+    max-height: 44px;
+    flex-shrink: 0;
+}
+
+.car-mode-secondary {
+    height: 60px;
+    min-height: 60px;
+    max-height: 60px;
+    flex-shrink: 0;
+    grid-template-columns: repeat(5, 1fr) !important;
+    gap: 6px !important;
+}
+
+.car-sec-btn {
+    padding: 8px 4px !important;
+    font-size: 10px !important;
+    gap: 4px !important;
+}
+
+.car-sec-btn i {
+    width: 18px !important;
+    height: 18px !important;
+}
+
+/* OLED Ultra-Dim Night Mode (when user enables Dim On) */
+body.driving-dim .car-mode-overlay {
+    background: #000000 !important;
+}
+
+body.driving-dim .car-now-card,
+body.driving-dim .car-up-next,
+body.driving-dim .car-voice-bar,
+body.driving-dim .car-mode-header,
+body.driving-dim .car-vibe-strip,
+body.driving-dim .car-mode-secondary,
+body.driving-dim .car-mode-controls,
+body.driving-dim .car-mode-progress-wrap {
+    opacity: 0.48;
+}

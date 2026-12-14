@@ -1986,7 +1986,16 @@ function getTimeOfDayDriveVibe() {
 
 async function setWakeLock(enable) {
     isWakeLockDesired = enable;
+    document.body.classList.toggle('driving-dim', enable && isDrivingMode);
     if (carWakeLockBtn) carWakeLockBtn.classList.toggle('active', enable);
+    const dimLabel = document.getElementById('car-dim-label');
+    if (dimLabel) dimLabel.textContent = enable ? 'Dim On' : 'Dim Off';
+
+    // Native Android low-brightness WakeLock (8% brightness when ON, normal sleep when OFF)
+    if (window.Tune4meNative && typeof window.Tune4meNative.setDrivingDimMode === 'function') {
+        try { window.Tune4meNative.setDrivingDimMode(enable && isDrivingMode); } catch (e) {}
+    }
+
     if (!('wakeLock' in navigator)) return;
     try {
         if (enable && isDrivingMode) {
@@ -2163,6 +2172,233 @@ if (carProgressBg) {
         audio.currentTime = (clickX / rect.width) * audio.duration;
         savePlaybackState();
     });
+}
+
+// ============================================
+// CAR AUDIO QUALITY EQ & LOUDNESS LEVELER
+// ============================================
+const carEqBtn = document.getElementById('car-eq');
+const carEqLabel = document.getElementById('car-eq-label');
+const EQ_MODES = ['Eco', 'Car Bass', 'Vocal HD'];
+let currentEqIdx = 0; // Default: Eco (hardware audio offload, zero heat)
+let eqLowFilter = null;
+let eqMidFilter = null;
+let eqHighFilter = null;
+let eqCompressor = null;
+let eqWired = false;
+
+function ensureEqChain() {
+    if (eqWired) return true;
+    try {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (!source) {
+            source = audioCtx.createMediaElementSource(audio);
+        }
+        eqLowFilter = audioCtx.createBiquadFilter();
+        eqLowFilter.type = 'lowshelf';
+        eqLowFilter.frequency.value = 110;
+
+        eqMidFilter = audioCtx.createBiquadFilter();
+        eqMidFilter.type = 'peaking';
+        eqMidFilter.frequency.value = 2200;
+        eqMidFilter.Q.value = 1.1;
+
+        eqHighFilter = audioCtx.createBiquadFilter();
+        eqHighFilter.type = 'highshelf';
+        eqHighFilter.frequency.value = 4800;
+
+        // Subtle loudness leveling so 1960s classics & modern songs play at balanced car volume
+        eqCompressor = audioCtx.createDynamicsCompressor();
+        eqCompressor.threshold.value = -18;
+        eqCompressor.knee.value = 24;
+        eqCompressor.ratio.value = 3;
+        eqCompressor.attack.value = 0.005;
+        eqCompressor.release.value = 0.2;
+
+        try { source.disconnect(); } catch (e) {}
+        if (analyser) {
+            source.connect(eqLowFilter);
+            eqLowFilter.connect(eqMidFilter);
+            eqMidFilter.connect(eqHighFilter);
+            eqHighFilter.connect(eqCompressor);
+            eqCompressor.connect(analyser);
+            analyser.connect(audioCtx.destination);
+        } else {
+            source.connect(eqLowFilter);
+            eqLowFilter.connect(eqMidFilter);
+            eqMidFilter.connect(eqHighFilter);
+            eqHighFilter.connect(eqCompressor);
+            eqCompressor.connect(audioCtx.destination);
+        }
+        eqWired = true;
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
+function applyEqMode(mode) {
+    if (carEqLabel) carEqLabel.textContent = mode === 'Eco' ? 'EQ: Eco' : mode;
+    if (carEqBtn) carEqBtn.classList.toggle('active', mode !== 'Eco');
+
+    if (mode === 'Eco' && !eqWired) return; // Zero WebAudio overhead when untouched
+    if (!ensureEqChain()) return;
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+
+    if (mode === 'Eco') {
+        eqLowFilter.gain.value = 0;
+        eqMidFilter.gain.value = 0;
+        eqHighFilter.gain.value = 0;
+    } else if (mode === 'Car Bass') {
+        eqLowFilter.gain.value = 5.0;
+        eqMidFilter.gain.value = 0.5;
+        eqHighFilter.gain.value = 2.5;
+    } else if (mode === 'Vocal HD') {
+        eqLowFilter.gain.value = 2.0;
+        eqMidFilter.gain.value = 3.5;
+        eqHighFilter.gain.value = 2.5;
+    }
+}
+
+if (carEqBtn) {
+    carEqBtn.addEventListener('click', () => {
+        currentEqIdx = (currentEqIdx + 1) % EQ_MODES.length;
+        applyEqMode(EQ_MODES[currentEqIdx]);
+    });
+}
+
+// ============================================
+// HANDS-FREE DRIVING VOICE COMMANDS
+// ============================================
+const carVoiceBtn = document.getElementById('car-voice-btn');
+const carVoiceLabel = document.getElementById('car-voice-label');
+let voiceResetTimer = null;
+
+function setVoiceBanner(msg, listening = false) {
+    if (!carVoiceBtn || !carVoiceLabel) return;
+    carVoiceBtn.classList.toggle('listening', listening);
+    carVoiceLabel.textContent = msg;
+    if (voiceResetTimer) clearTimeout(voiceResetTimer);
+    if (!listening) {
+        voiceResetTimer = setTimeout(() => {
+            if (carVoiceLabel) carVoiceLabel.textContent = 'Tap for Voice Command (Next, Night Drive, Retro...)';
+        }, 4000);
+    }
+}
+
+function handleVoiceCommand(rawText) {
+    window.__tune4meMediaAction('unduck');
+    const text = (rawText || '').trim().toLowerCase();
+    if (!text) {
+        setVoiceBanner('Didn’t catch that — tap to try again', false);
+        return;
+    }
+
+    if (/\b(next|skip|forward)\b/.test(text)) {
+        playNext();
+        setVoiceBanner(`✓ Next song`, false);
+    } else if (/\b(previous|prev|back|last)\b/.test(text)) {
+        playPrev();
+        setVoiceBanner(`✓ Previous song`, false);
+    } else if (/\b(pause|stop)\b/.test(text)) {
+        if (!audio.paused) audio.pause();
+        setVoiceBanner(`✓ Paused`, false);
+    } else if (/^(play|resume)$/.test(text)) {
+        if (audio.paused) togglePlayPause();
+        setVoiceBanner(`✓ Playing`, false);
+    } else if (/\b(morning)\b/.test(text)) {
+        startDriveVibePlaylist('Morning Drive');
+        setVoiceBanner(`✓ Morning Drive`, false);
+    } else if (/\b(afternoon)\b/.test(text)) {
+        startDriveVibePlaylist('Afternoon Drive');
+        setVoiceBanner(`✓ Afternoon Drive`, false);
+    } else if (/\b(night)\b/.test(text)) {
+        startDriveVibePlaylist('Night Drive');
+        setVoiceBanner(`✓ Night Drive`, false);
+    } else if (/\b(solo)\b/.test(text)) {
+        startDriveVibePlaylist('Solo Drive');
+        setVoiceBanner(`✓ Solo Drive`, false);
+    } else if (/\b(retro|old|classic)\b/.test(text)) {
+        startDriveVibePlaylist('Retro Classics');
+        setVoiceBanner(`✓ Retro Classics`, false);
+    } else if (/\b(mass|kuthu|dance)\b/.test(text)) {
+        startDriveVibePlaylist('Mass & Kuthu');
+        setVoiceBanner(`✓ Mass & Kuthu`, false);
+    } else if (/\b(chill|melody|melodies)\b/.test(text)) {
+        startDriveVibePlaylist('Chill');
+        setVoiceBanner(`✓ Chill Vibes`, false);
+    } else if (/\b(like|favorite|favourite|heart)\b/.test(text)) {
+        if (currentSongId) { toggleLike(currentSongId); updateCarModeUI(); }
+        setVoiceBanner(`✓ Updated Favorites`, false);
+    } else if (/\b(shuffle)\b/.test(text)) {
+        isShuffle = !isShuffle;
+        updateControlStyles();
+        updateCarModeUI();
+        savePlaybackState();
+        setVoiceBanner(`✓ Shuffle ${isShuffle ? 'On' : 'Off'}`, false);
+    } else if (/\b(dim|screen)\b/.test(text)) {
+        setWakeLock(!isWakeLockDesired);
+        setVoiceBanner(`✓ Dim Mode ${isWakeLockDesired ? 'On' : 'Off'}`, false);
+    } else {
+        // Search library for spoken artist, actor, movie, or song name (e.g. "play MGR", "play Sivaji", "Munbe Vaa")
+        const query = text.replace(/^(play|put|start)\s+/i, '').replace(/\b(songs?|music)\b/g, '').trim();
+        const tokens = query.split(/\s+/).filter(Boolean);
+        const matches = tokens.length ? allSongs.filter(s => {
+            const hay = `${s.title} ${s.movie} ${s.artist} ${s.actors || ''} ${s.musicDirector || ''}`.toLowerCase();
+            return tokens.every(t => hay.includes(t));
+        }) : [];
+
+        if (matches.length > 0) {
+            currentPlaylist = matches;
+            playSong(matches[0].id);
+            setVoiceBanner(`✓ Playing "${query}" (${matches.length})`, false);
+        } else {
+            setVoiceBanner(`No match for "${rawText}"`, false);
+        }
+    }
+}
+
+window.__tune4meVoiceResult = handleVoiceCommand;
+
+function startDrivingVoiceCommand() {
+    window.__tune4meMediaAction('duck');
+    setVoiceBanner('Listening... speak now', true);
+
+    // 1. Native Android Speech Recognizer (best reliability in Tune4me APK)
+    if (window.Tune4meNative && typeof window.Tune4meNative.startVoiceCommand === 'function') {
+        try {
+            window.Tune4meNative.startVoiceCommand();
+            return;
+        } catch (e) {}
+    }
+
+    // 2. Web Speech API fallback (for mobile Chrome / desktop browsers)
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+        window.__tune4meMediaAction('unduck');
+        setVoiceBanner('Voice needs Android App or Chrome', false);
+        return;
+    }
+    try {
+        const rec = new SpeechRec();
+        rec.lang = 'en-IN';
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        rec.onresult = (e) => {
+            const spoken = e.results && e.results[0] && e.results[0][0] ? e.results[0][0].transcript : '';
+            handleVoiceCommand(spoken);
+        };
+        rec.onerror = () => handleVoiceCommand('');
+        rec.start();
+    } catch (e) {
+        handleVoiceCommand('');
+    }
+}
+
+if (carVoiceBtn) {
+    carVoiceBtn.addEventListener('click', startDrivingVoiceCommand);
 }
 
 init();

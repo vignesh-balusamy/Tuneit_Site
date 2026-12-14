@@ -11,18 +11,29 @@ import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.speech.RecognizerIntent;
 import android.view.KeyEvent;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+
 import com.getcapacitor.BridgeActivity;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Locale;
 
 public class MainActivity extends BridgeActivity {
     private MediaSession mediaSession;
     private AudioManager audioManager;
     private AudioFocusRequest audioFocusRequest;
     private boolean hasAudioFocus = false;
+    private ActivityResultLauncher<Intent> voiceLauncher;
 
     private static final long SUPPORTED_ACTIONS =
             PlaybackState.ACTION_PLAY |
@@ -54,6 +65,20 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        voiceLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    String spoken = "";
+                    if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                        ArrayList<String> matches = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                        if (matches != null && !matches.isEmpty()) {
+                            spoken = matches.get(0);
+                        }
+                    }
+                    dispatchVoiceResult(spoken);
+                }
+        );
 
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         setupNativeMediaSession();
@@ -183,6 +208,19 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    private void dispatchVoiceResult(final String text) {
+        runOnUiThread(() -> {
+            WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+            if (webView != null) {
+                String safe = JSONObject.quote(text != null ? text : "");
+                webView.evaluateJavascript(
+                        "if (window.__tune4meVoiceResult) window.__tune4meVoiceResult(" + safe + ");",
+                        null
+                );
+            }
+        });
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
@@ -231,6 +269,38 @@ public class MainActivity extends BridgeActivity {
                 requestAudioFocus();
                 if (mediaSession != null) {
                     mediaSession.setActive(true);
+                }
+            });
+        }
+
+        // Keep screen on in low-power dimmed mode (off by default so screen sleeps normally)
+        @JavascriptInterface
+        public void setDrivingDimMode(final boolean enable) {
+            runOnUiThread(() -> {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                if (enable) {
+                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    lp.screenBrightness = 0.08f; // Ultra-low 8% brightness for battery & night driving
+                } else {
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+                }
+                getWindow().setAttributes(lp);
+            });
+        }
+
+        // Launch Android native voice recognizer (works offline/online, no extra permissions needed)
+        @JavascriptInterface
+        public void startVoiceCommand() {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
+                    intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Say: Next, Pause, Night Drive, Retro, or a song/artist...");
+                    voiceLauncher.launch(intent);
+                } catch (Exception e) {
+                    dispatchVoiceResult("");
                 }
             });
         }
