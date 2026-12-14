@@ -2341,18 +2341,124 @@ function handleVoiceCommand(rawText) {
         setWakeLock(!isWakeLockDesired);
         setVoiceBanner(`✓ Dim Mode ${isWakeLockDesired ? 'On' : 'Off'}`, false);
     } else {
-        // Search library for spoken artist, actor, movie, or song name (e.g. "play MGR", "play Sivaji", "Munbe Vaa")
-        const query = text.replace(/^(play|put|start)\s+/i, '').replace(/\b(songs?|music)\b/g, '').trim();
-        const tokens = query.split(/\s+/).filter(Boolean);
-        const matches = tokens.length ? allSongs.filter(s => {
-            const hay = `${s.title} ${s.movie} ${s.artist} ${s.actors || ''} ${s.musicDirector || ''}`.toLowerCase();
-            return tokens.every(t => hay.includes(t));
-        }) : [];
+        // Smart Tamil/English phonetic + fuzzy voice search across song title, movie/album, artist, actor & composer
+        const normalizePhonetic = (str) => {
+            return (str || '')
+                .toLowerCase()
+                .replace(/\./g, '')
+                .replace(/[^a-z0-9\s]/g, ' ')
+                .replace(/zh/g, 'l')
+                .replace(/sh/g, 's')
+                .replace(/th/g, 't')
+                .replace(/dh/g, 'd')
+                .replace(/bh/g, 'b')
+                .replace(/gh/g, 'g')
+                .replace(/kh/g, 'k')
+                .replace(/ph/g, 'f')
+                .replace(/ee/g, 'i')
+                .replace(/oo/g, 'u')
+                .replace(/iy/g, 'y')
+                .replace(/([a-z])\1+/g, '$1') // collapse double letters: aa->a, ll->l, etc.
+                .replace(/\s+/g, ' ')
+                .trim();
+        };
+
+        const FILLERS = new Set([
+            'play', 'put', 'start', 'listen', 'open', 'turn', 'on', 'to', 'the', 'a', 'an',
+            'of', 'from', 'by', 'via', 'in', 'for', 'with', 'song', 'songs', 'music',
+            'track', 'tracks', 'album', 'movie', 'film', 'artist', 'singer', 'actor',
+            'composer', 'director', 'hits', 'hit', 'best', 'top', 'please', 'me', 'some',
+            'certain', 'specific', 'playlist', 'all'
+        ]);
+
+        const ALIASES = {
+            'spb': 'balasubrahmanyam',
+            'tms': 'soundararajan',
+            'msv': 'viswanathan',
+            'arr': 'rahman',
+            'ar': 'rahman',
+            'gv': 'prakash',
+            'gvp': 'prakash',
+            'u1': 'yuvan',
+            'ysr': 'yuvan',
+            'sk': 'sivakarthikeyan'
+        };
+
+        const rawTokens = text
+            .replace(/[^a-z0-9\s]/g, ' ')
+            .split(/\s+/)
+            .filter(t => t.length > 0 && !FILLERS.has(t))
+            .map(t => ALIASES[t] || t);
+
+        const normQuery = normalizePhonetic(rawTokens.join(' '));
+        const normTokens = rawTokens.map(normalizePhonetic).filter(Boolean);
+
+        const editDist = (a, b) => {
+            if (Math.abs(a.length - b.length) > 3) return 99;
+            const dp = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+            for (let j = 1; j <= b.length; j++) dp[0][j] = j;
+            for (let i = 1; i <= a.length; i++) {
+                for (let j = 1; j <= b.length; j++) {
+                    dp[i][j] = a[i - 1] === b[j - 1]
+                        ? dp[i - 1][j - 1]
+                        : 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
+                }
+            }
+            return dp[a.length][b.length];
+        };
+
+        const scored = [];
+        if (normTokens.length > 0) {
+            allSongs.forEach(s => {
+                const nTitle = normalizePhonetic(s.title);
+                const nMovie = normalizePhonetic(s.movie);
+                const nArtist = normalizePhonetic(s.artist);
+                const nActors = normalizePhonetic(s.actors || '');
+                const nComp = normalizePhonetic(s.musicDirector || '');
+                const fullHay = `${nTitle} ${nMovie} ${nArtist} ${nActors} ${nComp}`;
+                const hayWords = fullHay.split(/\s+/).filter(Boolean);
+
+                let score = 0;
+                if (normQuery.length >= 3) {
+                    if (nTitle.includes(normQuery)) score += 120;
+                    if (nMovie.includes(normQuery)) score += 100;
+                    if (nActors.includes(normQuery) || nArtist.includes(normQuery) || nComp.includes(normQuery)) score += 90;
+                }
+
+                let matchedTokens = 0;
+                for (const tok of normTokens) {
+                    if (fullHay.includes(tok)) {
+                        matchedTokens++;
+                        score += 40;
+                    } else if (tok.length >= 4) {
+                        const fuzzyHit = hayWords.some(w => {
+                            if (w.length < 3) return false;
+                            const d = editDist(tok, w);
+                            return d <= (tok.length >= 7 ? 2 : 1);
+                        });
+                        if (fuzzyHit) {
+                            matchedTokens++;
+                            score += 25;
+                        }
+                    }
+                }
+
+                // Require all tokens to match if <= 2 tokens, or at least half if 3+ tokens
+                const minNeeded = normTokens.length <= 2 ? normTokens.length : Math.ceil(normTokens.length * 0.6);
+                if (matchedTokens >= minNeeded && score > 0) {
+                    scored.push({ song: s, score });
+                }
+            });
+        }
+
+        scored.sort((a, b) => b.score - a.score);
+        const matches = scored.map(x => x.song);
 
         if (matches.length > 0) {
             currentPlaylist = matches;
             playSong(matches[0].id);
-            setVoiceBanner(`✓ Playing "${query}" (${matches.length})`, false);
+            const displayQ = rawTokens.join(' ') || rawText;
+            setVoiceBanner(`✓ Playing "${displayQ}" (${matches.length} ${matches.length === 1 ? 'song' : 'songs'})`, false);
         } else {
             setVoiceBanner(`No match for "${rawText}"`, false);
         }
