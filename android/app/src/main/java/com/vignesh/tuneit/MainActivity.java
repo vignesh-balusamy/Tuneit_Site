@@ -202,8 +202,14 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                     @Override
                     public void onError(int error) {
                         isWakeListening = false;
+                        if (error == SpeechRecognizer.ERROR_CLIENT || error == SpeechRecognizer.ERROR_SERVER) {
+                            // Recreate recognizer cleanly on client/server errors
+                            if (wakeRecognizer != null) {
+                                try { wakeRecognizer.destroy(); } catch (Exception ignored) {}
+                                wakeRecognizer = null;
+                            }
+                        }
                         if (handsFreeEnabled && !isMusicPlaying) {
-                            // Gentle backoff so we never spin CPU or heat the phone
                             long delay = (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) ? 1400 : 700;
                             scheduleWakeListen(delay);
                         }
@@ -242,10 +248,12 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         try {
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
-            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
-            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L);
-            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 900L);
+            intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L);
             wakeRecognizer.startListening(intent);
         } catch (Exception e) {
             isWakeListening = false;
@@ -527,7 +535,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     public class Tune4meNativeBridge {
         @JavascriptInterface
         public String getAppVersion() {
-            return "2.6";
+            return "2.7";
         }
 
         @JavascriptInterface
@@ -649,7 +657,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                 try {
                     Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                     intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
+                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
                     intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Hey Tune — Say volume up, mute, brighten, next, or a song...");
                     voiceLauncher.launch(intent);
                 } catch (Exception e) {
