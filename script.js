@@ -2616,7 +2616,10 @@ function speakVoiceAck(bannerMsg) {
         else if (low === 'shuffle off') spoken = 'Shuffle off pannitten';
         else if (low.includes('turning off driving mode')) spoken = 'Seri, driving mode off pannuren. Safe-aa drive pannunga!';
         else if (low.includes('tune4me on')) spoken = 'Vanakkam, paattu poduren';
-        else if (low.startsWith('map:')) {
+        else if (low.startsWith('altroute:')) {
+            const dest = clean.replace(/^altroute:\s*/i, '').trim();
+            spoken = `Seri, ${dest}-ku vera vazhi and shortcut kaamikkiren`;
+        } else if (low.startsWith('map:')) {
             const dest = clean.replace(/^map:\s*/i, '').trim();
             spoken = `Seri, ${dest}-ku Google Maps open pannuren`;
         } else if (low.startsWith('theme:')) spoken = clean.replace(/^theme:\s*/i, '') + ' theme maathitten';
@@ -2645,7 +2648,10 @@ function speakVoiceAck(bannerMsg) {
         else if (low === 'shuffle off') spoken = 'Shuffle is off';
         else if (low.includes('turning off driving mode')) spoken = 'Alright, turning off driving mode. Drive safe!';
         else if (low.includes('tune4me on')) spoken = 'Welcome back, playing your music';
-        else if (low.startsWith('map:')) {
+        else if (low.startsWith('altroute:')) {
+            const dest = clean.replace(/^altroute:\s*/i, '').trim();
+            spoken = `Showing alternate routes and shortcuts to ${dest}`;
+        } else if (low.startsWith('map:')) {
             const dest = clean.replace(/^map:\s*/i, '').trim();
             spoken = `Opening Google Maps to ${dest}`;
         } else if (low.startsWith('theme:')) spoken = 'Switching to ' + clean.replace(/^theme:\s*/i, '');
@@ -2747,29 +2753,46 @@ function tamilToLatin(input) {
     return out;
 }
 
+let lastNavDestination = localStorage.getItem('tuneit_last_nav_dest') || '';
+
 function parseMapVoiceCommand(text) {
-    const isMapIntent = /\b(map|maps|google\s*map|google\s*maps|mep|navigate|navigation|directions?|route|vazhi|vali|way\s*to|take\s*me\s*to|go\s*to|drive\s*to|nearest|nearby|pakathula|pakkathula|pakkaththula)\b/.test(text);
+    const isAltRoute = /\b(short\s*cut|shortcut|alternate\s*route|other\s*route|another\s*route|better\s*road|good\s*road|nalla\s*road|vera\s*vazhi|veru\s*vazhi|vera\s*road|veru\s*ethanchum|veru\s*ethachum|vera\s*ethachum|traffic)\b/.test(text);
+    const isMapIntent = isAltRoute || /\b(map|maps|google\s*map|google\s*maps|mep|navigate|navigation|directions?|route|vazhi|vali|way\s*to|take\s*me\s*to|go\s*to|drive\s*to|nearest|nearby|pakathula|pakkathula|pakkaththula)\b/.test(text);
     if (!isMapIntent) return null;
 
-    const isNearby = /\b(nearest|nearby|near\s*me|pakathula|pakkathula|pakkaththula)\b/.test(text);
+    const isNearby = !isAltRoute && /\b(nearest|nearby|near\s*me|pakathula|pakkathula|pakkaththula)\b/.test(text);
 
     // Strip English, Tanglish & Tamil navigation wrapper phrases to isolate the destination cleanly
     let dest = text
         .replace(/\b(from\s+here|here\s+to|ingirundhu|ingiurunthu|ingirunthu|ingkirunthu|inkirunthu|inga\s*irundhu|inga\s*irunthu|starting\s+from\s+here)\b/g, ' ')
-        .replace(/\b(open|show|start|give|find|search|please|me|the|a|an|for|to|in|on)\b/g, ' ')
-        .replace(/\b(google\s*maps?|maps?|mep|navigation|navigate|directions?|route|way|take|go|drive)\b/g, ' ')
+        .replace(/\b(open|show|start|give|find|search|please|me|the|a|an|for|to|in|on|is|there|any|other|another|better|good|alternate)\b/g, ' ')
+        .replace(/\b(google\s*maps?|maps?|mep|navigation|navigate|directions?|route|routes|road|roads|short\s*cut|shortcut|traffic|way|take|go|drive)\b/g, ' ')
         .replace(/\b(nearest|nearby|near|pakathula|pakkathula|pakkaththula)\b/g, ' ')
-        .replace(/\b(kaami|kaamunga|kaattu|kaattunga|vazhi|vali|podu|potu|podunga|potunga|poganum|ponum|po|la|ku|kku)\b/g, ' ')
+        .replace(/\b(kaami|kaamunga|kaattu|kaattunga|vazhi|vali|podu|potu|podunga|potunga|poganum|ponum|po|la|ku|kku|veru|vera|ethanchum|ethachum|edhavadhu|nalla|irukka|iruka|irukkaa)\b/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
 
+    if ((!dest || dest.length < 2) && isAltRoute && lastNavDestination) {
+        return { destination: lastNavDestination, isNearby: false, isAltRoute: true };
+    }
     if (!dest || dest.length < 2) return null;
-    // Title-case destination for clean display & TTS
+
     const prettyDest = dest.replace(/\b\w/g, c => c.toUpperCase());
-    return { destination: prettyDest, isNearby };
+    return { destination: prettyDest, isNearby, isAltRoute };
 }
 
-function launchVoiceNavigation(destination, isNearby) {
+function launchVoiceNavigation(destination, isNearby, isAltRoute = false) {
+    if (!isNearby && destination) {
+        lastNavDestination = destination;
+        localStorage.setItem('tuneit_last_nav_dest', destination);
+    }
+    if (isAltRoute) {
+        // Open Google Maps route overview so all alternate roads & shortcuts with live traffic ETAs are shown
+        const encoded = encodeURIComponent(destination);
+        const url = `https://www.google.com/maps/dir/?api=1&destination=${encoded}&travelmode=driving`;
+        window.open(url, '_blank');
+        return;
+    }
     if (window.Tune4meNative && typeof window.Tune4meNative.openMapsNavigation === 'function') {
         try {
             window.Tune4meNative.openMapsNavigation(destination, !!isNearby);
@@ -2804,8 +2827,9 @@ function handleVoiceCommand(rawText) {
     // Check voice-commanded Google Maps navigation first (English, Tamil & Tanglish)
     const mapReq = parseMapVoiceCommand(text);
     if (mapReq) {
-        setVoiceBanner(`✓ Map: ${mapReq.destination}`, false);
-        setTimeout(() => launchVoiceNavigation(mapReq.destination, mapReq.isNearby), 600);
+        const prefix = mapReq.isAltRoute ? 'AltRoute' : 'Map';
+        setVoiceBanner(`✓ ${prefix}: ${mapReq.destination}`, false);
+        setTimeout(() => launchVoiceNavigation(mapReq.destination, mapReq.isNearby, mapReq.isAltRoute), 600);
         return;
     }
 
