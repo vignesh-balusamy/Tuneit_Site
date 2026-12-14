@@ -262,7 +262,11 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
 
     private final Runnable wakeRestartRunnable = () -> {
         if (handsFreeEnabled && !isMusicPlaying) {
-            beginSingleWakeListen();
+            if (wakeRecognizer == null) {
+                startWakeListenerLoop();
+            } else {
+                beginSingleWakeListen();
+            }
         }
     };
 
@@ -272,6 +276,8 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         mainHandler.removeCallbacks(wakeRestartRunnable);
         if (wakeRecognizer != null) {
             try { wakeRecognizer.cancel(); } catch (Exception ignored) {}
+            try { wakeRecognizer.destroy(); } catch (Exception ignored) {}
+            wakeRecognizer = null;
         }
     }
 
@@ -299,11 +305,14 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
             return;
         }
 
+        // Include common Indian-English SpeechRecognizer transcriptions of "Hey Tune" / "Tune4me"
         String[] wakePrefixes = new String[] {
-                "hey tune4me", "hey tune for me", "hey tune it", "hey tune",
-                "ok tune4me", "ok tune for me", "ok tune",
+                "hey tune4me", "hey tune for me", "hey tune it", "hey tune me", "hey tune",
+                "hey toon", "hey june", "hey tube", "hey twin", "hey soon", "hey tume",
+                "hay tune", "he tune", "a tune",
+                "ok tune4me", "ok tune for me", "ok tune", "ok toon", "okay tune",
                 "hi tune4me", "hi tune", "hello tune",
-                "tune4me", "tune for me", "tune it", "tune me"
+                "tune4me", "tune for me", "tune it", "tune me", "tune"
         };
 
         for (String raw : matches) {
@@ -518,7 +527,7 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     public class Tune4meNativeBridge {
         @JavascriptInterface
         public String getAppVersion() {
-            return "2.5";
+            return "2.6";
         }
 
         @JavascriptInterface

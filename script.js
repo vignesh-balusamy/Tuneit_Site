@@ -2618,9 +2618,9 @@ window.__tune4meGesture = function(gesture) {
 function handleVoiceCommand(rawText) {
     window.__tune4meMediaAction('unduck');
     let text = (rawText || '').trim().toLowerCase();
-    // Strip wake-word prefixes so "Hey Tune volume up" works in one breath
-    text = text.replace(/^(hey|ok|okay|hi|hello)\s+(tune4me|tune\s*for\s*me|tune\s*it|tune\s*me|tune)\b[\s,]*/i, '')
-               .replace(/^(tune4me|tune\s*for\s*me|tune\s*it)\b[\s,]*/i, '')
+    // Strip wake-word prefixes (including common Indian-English transcriptions like "hey toon", "hey june", "a tune")
+    text = text.replace(/^(hey|hay|he|ok|okay|hi|hello|a)\s+(tune4me|tune\s*for\s*me|tune\s*it|tune\s*me|tune|toon|june|tube|twin|soon|tume)\b[\s,]*/i, '')
+               .replace(/^(tune4me|tune\s*for\s*me|tune\s*it|tune\s*me|tune)\b[\s,]*/i, '')
                .trim();
     if (!text) {
         setVoiceBanner('Didn’t catch that — wave or tap Mic', false);
