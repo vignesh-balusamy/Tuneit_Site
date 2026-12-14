@@ -233,7 +233,8 @@ app.get('/api/songs', requireAuth, async (req, res) => {
         const gLower = genre.toLowerCase();
         const isRetro = gLower.includes('retro') || gLower.includes('classic') ||
             actorList.some(a => ['MGR', 'Sivaji Ganesan', 'Gemini Ganesan'].includes(a)) ||
-            ['m. s. viswanathan', 'viswanathan-ramamoorthy', 'k. v. mahadevan', 'a. m. rajah', 'g. ramanathan'].includes(musicDirector.toLowerCase());
+            ['m. s. viswanathan', 'viswanathan-ramamoorthy', 'k. v. mahadevan', 'a. m. rajah', 'g. ramanathan'].includes(musicDirector.toLowerCase()) ||
+            /(ilamai kaalangal|dharmathin thalaivan|enga ooru pattukaran|captain prabhakaran|devar magan|ejaman)/i.test(mLower);
 
         if (!mood) {
             if (gLower.includes('dance') || gLower.includes('electronic') || gLower.includes('hip-hop') ||
